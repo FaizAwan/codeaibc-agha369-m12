@@ -208,3 +208,50 @@ try:
     _seed_demo()
 except Exception:
     pass
+
+
+# Demo logo as inline SVG (logo.png is not present on the live server).
+def logo_view(request):
+    from django.http import HttpResponse
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='264' height='104' viewBox='0 0 264 104'>"
+           "<rect width='264' height='104' rx='14' fill='#ffffff'/>"
+           "<text x='132' y='48' text-anchor='middle' font-family='Arial,sans-serif' font-size='34' font-weight='bold' fill='#0b4d33'>MR. TWELVE</text>"
+           "<rect x='42' y='60' width='180' height='4' fill='#c9a227'/>"
+           "<text x='132' y='86' text-anchor='middle' font-family='Arial,sans-serif' font-size='15' letter-spacing='3' fill='#0b4d33'>HOME APPLIANCES</text></svg>")
+    return HttpResponse(svg, content_type='image/svg+xml')
+
+
+def _seed_demo_v2():
+    from datetime import timedelta
+    if Sale.objects.exists():
+        return
+    today = timezone.localdate()
+    first = today.replace(day=1)
+    p1, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-1', defaults={'name': 'Demo Sample - Dawlance Refrigerator (Sample)', 'cost_price': 118000, 'sale_price': 138000, 'stock_qty': 4})
+    p2, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-2', defaults={'name': 'Demo Sample - Haier Split AC 1.5 Ton (Sample)', 'cost_price': 165000, 'sale_price': 189000, 'stock_qty': 3})
+    p3, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-3', defaults={'name': 'Demo Sample - Samsung Washing Machine (Sample)', 'cost_price': 82000, 'sale_price': 96000, 'stock_qty': 5})
+    p4, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-4', defaults={'name': 'Demo Sample - TCL LED TV 43 inch (Sample)', 'cost_price': 68000, 'sale_price': 79000, 'stock_qty': 1})
+    c1, _ = Customer.objects.get_or_create(name='Demo Customer - Ahmed Sample', defaults={'phone': '0300-0000001', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-1'})
+    c2, _ = Customer.objects.get_or_create(name='Demo Customer - Fatima Sample', defaults={'phone': '0300-0000002', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-2'})
+    c3, _ = Customer.objects.get_or_create(name='Demo Customer - Ali Sample', defaults={'phone': '0300-0000003', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-3'})
+    c4, _ = Customer.objects.get_or_create(name='Demo Customer - Hassan Sample', defaults={'phone': '0300-0000004', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-4'})
+    s1 = Sale.objects.create(customer=c1, customer_name=c1.name, address=c1.address, contact_number=c1.phone, id_card_number=c1.id_card_number, product=p1, item_description=p1.name, item_model='Demo Sample', no_of_items=1, date=today - timedelta(days=35), cost_price=118000, total_price=138000, down_payment=30000, instalments_total=12, instalment_amount=9000, sale_type='instalment', remarks='Demo Sample case')
+    Payment.objects.create(sale=s1, date=today - timedelta(days=35), amount=30000, kind='cash', note='Demo Sample down payment')
+    Payment.objects.create(sale=s1, date=today, amount=9000, kind='cash', note='Demo Sample collection')
+    s2 = Sale.objects.create(customer=c2, customer_name=c2.name, address=c2.address, contact_number=c2.phone, id_card_number=c2.id_card_number, product=p2, item_description=p2.name, item_model='Demo Sample', no_of_items=1, date=first, cost_price=165000, total_price=189000, down_payment=50000, instalments_total=12, instalment_amount=11583, sale_type='instalment', remarks='Demo Sample case')
+    Payment.objects.create(sale=s2, date=first, amount=50000, kind='online', note='Demo Sample down payment')
+    Payment.objects.create(sale=s2, date=today, amount=11583, kind='online', note='Demo Sample collection')
+    s3 = Sale.objects.create(customer=c3, customer_name=c3.name, address=c3.address, contact_number=c3.phone, id_card_number=c3.id_card_number, product=p3, item_description=p3.name, item_model='Demo Sample', no_of_items=1, date=today - timedelta(days=180), cost_price=82000, total_price=96000, down_payment=20000, instalments_total=12, instalment_amount=6333, sale_type='old_default', remarks='Demo Sample old recovery case')
+    Payment.objects.create(sale=s3, date=today, amount=6333, kind='old_recovery', note='Demo Sample old recovery collection')
+    Sale.objects.create(customer=c4, customer_name=c4.name, address=c4.address, contact_number=c4.phone, id_card_number=c4.id_card_number, product=p4, item_description=p4.name, item_model='Demo Sample', no_of_items=1, date=today, cost_price=68000, total_price=79000, down_payment=0, instalments_total=0, instalment_amount=0, sale_type='cash', remarks='Demo Sample cash sale')
+    if not Expense.objects.exists():
+        Expense.objects.create(date=first, kind='rent', title='Demo Sample - Shop Rent (Sample)', amount=35000, paid_from='bank')
+        Expense.objects.create(date=first, kind='salary', title='Demo Sample - Staff Salary (Sample)', amount=45000, paid_from='bank')
+        Expense.objects.create(date=today, kind='utilities', title='Demo Sample - Utilities (Sample)', amount=8500, paid_from='cash')
+        Expense.objects.create(date=today, kind='other', title='Demo Sample - Delivery and Fuel (Sample)', amount=6000, paid_from='cash')
+
+
+try:
+    _seed_demo_v2()
+except Exception:
+    pass
