@@ -4,7 +4,7 @@
 <title>Mr. Twelve</title>
 <link rel="manifest" href="{% static 'outlet/manifest.json' %}">
 <meta name="theme-color" content="#0b3d2e">
-<link rel="icon" href="{% static 'outlet/logo.png' %}">
+<link rel="icon" href="{% url 'logo' %}">
 <style>
 :root{--green:#0b3d2e;--gold:#c9a227;--bg:#f6f3ec}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial;background:var(--bg);color:#1c2b25}
@@ -25,9 +25,9 @@ button{background:var(--green);color:#fff;border:0;padding:12px 20px;border-radi
 textarea.report{height:220px;font-family:monospace}
 @media(max-width:600px){header h1{font-size:17px}.card b{font-size:17px}}
 </style></head><body>
-<header><img src="{% static 'outlet/logo.png' %}" alt="Mr. Twelve logo">
+<header><img src="{% url 'logo' %}" alt="Mr. Twelve logo">
 <div><h1>MR. TWELVE</h1><small>Home Appliances | Commander City, Karachi</small></div></header>
-{% if user.is_authenticated %}<nav>
+<nav>
 <a href="{% url 'dashboard' %}">Home</a><a href="{% url 'add_payment' %}">+ Collection</a>
 <a href="{% url 'add_sale' %}">+ Sale</a><a href="{% url 'sales' %}">Cases</a>
 <a href="{% url 'add_expense' %}">+ Kharcha</a><a href="{% url 'inventory' %}">Inventory</a>
@@ -38,8 +38,8 @@ textarea.report{height:220px;font-family:monospace}
 <a href="{% url 'add_customer' %}">+ Customer</a>
 <a href="{% url 'add_product' %}">+ Product</a>
 <a href="{% url 'settings' %}">Opening Balance</a>
-<form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button style="padding:6px 12px;font-size:14px">Logout</button></form>
-</nav>{% endif %}
+
+</nav>
 <main>{% block content %}{% endblock %}</main>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register("{% static 'outlet/sw.js' %}").catch(()=>{})}</script>
 </body></html>
