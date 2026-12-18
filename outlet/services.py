@@ -1,7 +1,7 @@
 """All money calculations in one place (owner's confirmed rules)."""
 from decimal import Decimal
 from django.db.models import Sum
-from .models import Sale, Payment, Expense, Product, Setting
+from .models import Sale, Payment, Expense, Product, Setting, Purchase
 
 D = Decimal
 ZERO = D(0)
@@ -19,8 +19,10 @@ def cash_bank_balance():
     cash_sales = Sale.objects.filter(sale_type=Sale.CASH).aggregate(v=Sum("total_price"))["v"] or ZERO
     exp_cash = Expense.objects.filter(paid_from="cash").aggregate(v=Sum("amount"))["v"] or ZERO
     exp_bank = Expense.objects.filter(paid_from="bank").aggregate(v=Sum("amount"))["v"] or ZERO
-    cash = s.opening_cash + cash_in + down + cash_sales - exp_cash
-    bank = s.opening_bank + bank_in - exp_bank
+    pur_cash = Purchase.objects.filter(paid_from="cash").aggregate(v=Sum("paid_amount"))["v"] or ZERO
+    pur_bank = Purchase.objects.filter(paid_from="bank").aggregate(v=Sum("paid_amount"))["v"] or ZERO
+    cash = s.opening_cash + cash_in + down + cash_sales - exp_cash - pur_cash
+    bank = s.opening_bank + bank_in - exp_bank - pur_bank
     return cash, bank
 
 def month_profit(year, month):
@@ -75,4 +77,9 @@ def balance_sheet():
                       if s.total_outstanding > 0), ZERO)
     inventory = sum((p.stock_value for p in Product.objects.all()), ZERO)
     return dict(cash=cash, bank=bank, receivable=receivable, inventory=inventory,
-                total_assets=cash + bank + receivable + inventory)
+                total_assets=cash + bank + receivable + inventory, dealer_payable=dealer_payable_total())
+
+
+def dealer_payable_total():
+    # Dealer ko total udhaar: har purchase ka (total cost - paid amount).
+    return sum((p.payable_amount for p in Purchase.objects.all()), ZERO)

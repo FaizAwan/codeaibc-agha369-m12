@@ -284,3 +284,40 @@ class Expense(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     paid_from = models.CharField(max_length=10, choices=[("cash", "Cash"), ("bank", "Bank")], default="cash")
     def __str__(self): return f"{self.title} {self.amount}"
+
+
+
+class Purchase(models.Model):
+    # Dealer se khareed: (dealer price x quantity) + transportation-in/labor = total item cost.
+    # Paid amount cash/bank balance se minus hota hai, baqi dealer ko payable (udhaar) rehta hai.
+    date = models.DateField(default=timezone.localdate)
+    dealer_name = models.CharField(max_length=200)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="purchases")
+    quantity = models.PositiveIntegerField(default=1)
+    dealer_price = models.DecimalField(max_digits=14, decimal_places=2, help_text="Dealer price per item (Rs)")
+    transport_labor = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="Transportation-in / labor, total for this purchase (Rs)")
+    paid_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="Abhi dealer ko diya gaya amount (Rs)")
+    paid_from = models.CharField(max_length=10, choices=[("cash", "Cash"), ("bank", "Bank")], default="cash")
+    note = models.CharField(max_length=300, blank=True)
+
+    @property
+    def total_dealer_price(self):
+        return self.dealer_price * self.quantity
+
+    @property
+    def total_cost(self):
+        return self.total_dealer_price + self.transport_labor
+
+    @property
+    def unit_cost(self):
+        if not self.quantity:
+            return Decimal("0")
+        return (self.total_cost / self.quantity).quantize(Decimal("0.01"))
+
+    @property
+    def payable_amount(self):
+        due = self.total_cost - self.paid_amount
+        return due if due > 0 else Decimal("0")
+
+    def __str__(self):
+        return f"{self.dealer_name} - {self.product} x{self.quantity} = Rs {self.total_cost}"

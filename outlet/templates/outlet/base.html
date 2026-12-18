@@ -31,7 +31,7 @@ textarea.report{height:220px;font-family:monospace}
 <a href="{% url 'dashboard' %}">Home</a><a href="{% url 'add_payment' %}">+ Collection</a>
 <a href="{% url 'add_sale' %}">+ Sale</a><a href="{% url 'sales' %}">Cases</a>
 <a href="{% url 'add_expense' %}">+ Kharcha</a><a href="{% url 'inventory' %}">Inventory</a>
-<a href="{% url 'add_stock' %}">Stock +/-</a><a href="{% url 'ledger' %}">Ledger</a>
+<a href="{% url 'add_stock' %}">Stock +/-</a><a href="{% url 'ledger' %}">Ledger</a><a href="{% url 'purchasing' %}">Purchasing</a><a href="{% url 'purchase_add' %}">+ Purchase</a></a>
 <a href="{% url 'daily_closing' %}">Daily Closing</a>
 <a href="{% url 'monthly_closing' %}">Monthly Profit</a>
 <a href="{% url 'balance_sheet' %}">Balance Sheet</a>
@@ -40,6 +40,6 @@ textarea.report{height:220px;font-family:monospace}
 <a href="{% url 'settings' %}">Opening Balance</a>
 
 </nav>
-<main>{% block content %}{% endblock %}</main>
+<main>{% for message in messages %}<p style="background:#e6f4ea;border:1px solid #0b5d3b;padding:10px;border-radius:8px">{{ message }}</p>{% endfor %}{% block content %}{% endblock %}</main>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register("{% static 'outlet/sw.js' %}").catch(()=>{})}</script>
 </body></html>

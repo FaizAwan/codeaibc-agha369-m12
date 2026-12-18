@@ -83,3 +83,28 @@ class SettingForm(forms.ModelForm):
     class Meta:
         model = Setting
         fields = ["opening_cash", "opening_bank", "monthly_advance"]
+
+
+
+class PurchaseForm(forms.Form):
+    # Purchasing: dealer price + transportation-in/labor = item cost.
+    date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    dealer_name = forms.CharField(label="Dealer name")
+    product = forms.ModelChoiceField(queryset=Product.objects.all(), required=False, label="Existing inventory item (optional)")
+    new_product_name = forms.CharField(required=False, label="Ya naya item name (agar existing item select nahi kiya)")
+    quantity = forms.IntegerField(min_value=1, initial=1, label="Quantity")
+    dealer_price = forms.DecimalField(min_value=0, label="Dealer price per item (Rs)")
+    transport_labor = forms.DecimalField(min_value=0, initial=0, label="Transportation-in / labor - total (Rs)", help_text="Item cost = (dealer price x quantity) + transportation-in/labor. Ye cost inventory item par lagti hai.")
+    sale_price = forms.DecimalField(min_value=0, required=False, label="Sale price per item (Rs, optional)")
+    paid_amount = forms.DecimalField(min_value=0, initial=0, label="Paid amount - abhi dealer ko diya (Rs)", help_text="Ye amount cash/bank balance se minus hoga. Baqi amount dealer payable (udhaar) rahega.")
+    paid_from = forms.ChoiceField(choices=[("cash", "Cash"), ("bank", "Bank")], label="Paid from")
+    note = forms.CharField(required=False, label="Note")
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("product") and not (cleaned.get("new_product_name") or "").strip():
+            raise forms.ValidationError("Existing inventory item select karein ya naya item name likhein.")
+        total_cost = (cleaned.get("dealer_price") or 0) * (cleaned.get("quantity") or 0) + (cleaned.get("transport_labor") or 0)
+        if (cleaned.get("paid_amount") or 0) > total_cost:
+            raise forms.ValidationError("Paid amount total item cost se zyada nahi ho sakta.")
+        return cleaned

@@ -18,4 +18,6 @@ urlpatterns = [
     path("closing/monthly/", views.monthly_closing, name="monthly_closing"),
     path("balance-sheet/", views.balance_sheet, name="balance_sheet"),
     path("settings/", views.settings_view, name="settings"),
+  path("purchasing/", views.purchasing, name="purchasing"),
+  path("purchasing/add/", views.purchase_add, name="purchase_add"),
 ]

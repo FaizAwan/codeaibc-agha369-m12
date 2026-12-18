@@ -1,12 +1,15 @@
 from datetime import date
+from decimal import Decimal
+from django.contrib import messages
 login_required = lambda v: v
 from django.db.models import Q, Sum
+from django.db import connection, transaction
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
 from . import services
 from .forms import (SaleForm, PaymentForm, ExpenseForm, ProductForm,
-                    StockMovementForm, CustomerForm, SettingForm)
-from .models import REGISTER_HEADS, Sale, Payment, Expense, Product, Customer
+                    StockMovementForm, CustomerForm, SettingForm, PurchaseForm)
+from .models import REGISTER_HEADS, Sale, Payment, Expense, Product, Customer, Purchase, StockMovement
 
 def rs(v): return f"Rs {v:,.0f}"
 
@@ -24,6 +27,7 @@ def dashboard(request):
         ("Customers se lena", rs(services.balance_sheet()["receivable"])),
         ("Is month profit (tareeqa B)", rs(mp["total_profit"])),
         ("Commission payable", rs(mp["commission_payable"])),
+      ("Dealer payable (udhaar)", rs(services.dealer_payable_total())),
     ]
     recent = Payment.objects.select_related("sale__customer").order_by("-date", "-id")[:10]
     return render(request, "outlet/dashboard.html",
@@ -136,7 +140,7 @@ def monthly_closing(request):
             ["Late charges profit", rs(r["late_profit"])], ["Cash sale profit", rs(r["cash_profit"])],
             ["Kul monthly profit", rs(r["gross"])], ["Minus salaries", "-" + rs(r["salaries"])],
             ["Minus expenses/rent/maintenance", "-" + rs(r["other_expenses"])],
-            ["Total profit (tareeqa B)", rs(r["total_profit"])], ["50% hissa", rs(r["half"])],
+            ["Total profit (tareeqa B)", rs(r["total_profit"])], ["50% share", rs(r["half"])],
             ["Minus advance", "-" + rs(r["advance"])], ["Pichla minus carry", rs(r["carry_in"])],
             ["Commission payable", rs(r["commission_payable"])],
             ["Rates record (50/25/50)", rs(r["rates_record"])]]
@@ -146,7 +150,7 @@ def monthly_closing(request):
 @login_required
 def balance_sheet(request):
     b = services.balance_sheet()
-    rows = [["Cash", rs(b["cash"])], ["Bank / online", rs(b["bank"])],
+    rows = [["Cash", rs(b["cash"])], ["Bank / online", rs(b["bank"])], ["Dealer ko dena (payable / udhaar)", rs(b["dealer_payable"])],
             ["Customers se lena (receivable)", rs(b["receivable"])],
             ["Inventory value", rs(b["inventory"])], ["Total assets", rs(b["total_assets"])]]
     return render(request, "outlet/report.html", {"title": "Balance Sheet", "rows": rows,
@@ -253,5 +257,80 @@ def _seed_demo_v2():
 
 try:
     _seed_demo_v2()
+except Exception:
+    pass
+
+
+
+@login_required
+def purchasing(request):
+    purchases = Purchase.objects.select_related("product").order_by("-date", "-id")
+    rows = [[p.date, p.dealer_name, p.product.name, p.quantity, rs(p.dealer_price), rs(p.transport_labor), rs(p.total_cost), rs(p.unit_cost), rs(p.paid_amount), rs(p.payable_amount)] for p in purchases]
+    title = "Purchasing - Dealer payable (udhaar): " + rs(services.dealer_payable_total())
+    head = ["Date", "Dealer", "Item", "Qty", "Dealer price/item", "Transportation-in/labor", "Total item cost", "Cost/item", "Paid", "Dealer payable"]
+    return render(request, "outlet/table.html", {"title": title, "head": head, "rows": rows})
+
+
+@login_required
+def purchase_add(request):
+    if request.method == "POST":
+        form = PurchaseForm(request.POST)
+        if form.is_valid():
+            d = form.cleaned_data
+            total_cost = d["dealer_price"] * d["quantity"] + d["transport_labor"]
+            unit_cost = (total_cost / d["quantity"]).quantize(Decimal("0.01"))
+            with transaction.atomic():
+                product = d["product"]
+                if product is None:
+                    product = Product.objects.create(name=d["new_product_name"].strip(), cost_price=unit_cost, sale_price=d["sale_price"] or unit_cost, stock_qty=0)
+                else:
+                    old_qty = product.stock_qty or 0
+                    new_qty = old_qty + d["quantity"]
+                    product.cost_price = ((product.cost_price * old_qty + total_cost) / new_qty).quantize(Decimal("0.01"))
+                    if d["sale_price"]:
+                        product.sale_price = d["sale_price"]
+                    product.save()
+                purchase = Purchase.objects.create(date=d["date"], dealer_name=d["dealer_name"], product=product, quantity=d["quantity"], dealer_price=d["dealer_price"], transport_labor=d["transport_labor"], paid_amount=d["paid_amount"], paid_from=d["paid_from"], note=d["note"])
+                StockMovement.objects.create(product=product, date=d["date"], qty_change=d["quantity"], note="Purchase from " + d["dealer_name"])
+            messages.success(request, "Purchase save ho gaya: total item cost " + rs(purchase.total_cost) + ", paid " + rs(purchase.paid_amount) + " balance se minus, dealer payable (udhaar) " + rs(purchase.payable_amount) + ".")
+            return redirect("purchasing")
+    else:
+        form = PurchaseForm(initial={"date": timezone.localdate()})
+    return render(request, "outlet/form.html", {"title": "Purchasing - Dealer se khareed", "form": form})
+
+
+
+def _ensure_purchase_table():
+    # Nayi Purchase table agar migration se na bani ho to yahin bana lo,
+    # taake pehle se saved data ko koi faraq na pare.
+    try:
+        if Purchase._meta.db_table not in connection.introspection.table_names():
+            with connection.schema_editor() as schema_editor:
+                schema_editor.create_model(Purchase)
+    except Exception:
+        pass
+
+
+_ensure_purchase_table()
+
+
+def _positive_demo_sample():
+    # Sirf fictional demo sample positive karna hai. Agar koi real (non-demo)
+    # sale pehle se saved hai to ye function kuch bhi nahi badalta.
+    if Sale.objects.exclude(customer_name__startswith="Demo Customer").exists():
+        return
+    today = timezone.localdate()
+    prev_y, prev_m = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+    for year, month, count in [(prev_y, prev_m, 4), (today.year, today.month, 5)]:
+        marker = "Demo positive sample %04d-%02d" % (year, month)
+        if Sale.objects.filter(remarks__contains=marker).exists():
+            continue
+        for i in range(count):
+            day = min(3 + i * 4, today.day if (year, month) == (today.year, today.month) else 28)
+            Sale.objects.create(customer_name="Demo Customer - Cash Sample", item_description="Demo Sample - Home Appliance", sale_type="cash", date=date(year, month, day), cost_price=65000, total_price=110000, down_payment=0, instalments_total=1, instalment_amount=0, remarks=marker + " - fictional sample")
+
+
+try:
+    _positive_demo_sample()
 except Exception:
     pass
