@@ -1,0 +1,8 @@
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+{% if date_value %}<form method="get"><p><input type="date" name="date" value="{{ date_value }}">
+<button type="submit">Date dekhein</button></p></form>{% endif %}
+<div class="wrap"><table>{% for a,b in rows %}<tr><td>{{ a }}</td><td><b>{{ b }}</b></td></tr>{% endfor %}</table></div>
+<h3>Boss ko bhejne wali report (copy karein)</h3>
+<textarea class="report" id="rep" readonly>{{ report }}</textarea>
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('rep').value);this.textContent='Copy ho gaya'">Report copy karein</button></p>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+<p><a href="{% url 'sale_edit' sale.pk %}">Case Edit karein (details bharein ya blank karein)</a>
+ | <a href="{% url 'sales' %}">Register par wapas</a></p>
+<div class="wrap"><table>
+{% for label, value in rows %}<tr><td>{{ label }}</td><td><b>{{ value }}</b></td></tr>{% endfor %}
+</table></div>{% endblock %}

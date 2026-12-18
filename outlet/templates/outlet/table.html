@@ -1,0 +1,4 @@
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+<div class="wrap"><table><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr>
+{% for row in rows %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>
+{% empty %}<tr><td>Abhi koi record nahi.</td></tr>{% endfor %}</table></div>{% endblock %}

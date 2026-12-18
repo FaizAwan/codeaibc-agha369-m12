@@ -1,0 +1,12 @@
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+<form method="get"><p><input type="search" name="q" value="{{ q }}"
+ placeholder="Search: name / address / item / model / contact / ID card">
+<button type="submit">Search karein</button></p></form>
+<p>Sab columns optional hain. Blank = —, blank naam = Bina naam case.
+Naam par click karke case kholein, wahan se Edit bhi hoga.</p>
+<div class="wrap"><table><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr>
+{% for c in cases %}<tr>{% for cell in c.row %}
+<td>{% if forloop.first %}<a href="{% url 'sale_detail' c.sale.pk %}">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>
+{% endfor %}</tr>
+{% empty %}<tr><td colspan="18">Abhi koi record nahi.</td></tr>{% endfor %}
+</table></div>{% endblock %}

@@ -1,0 +1,45 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr. Twelve</title>
+<link rel="manifest" href="{% static 'outlet/manifest.json' %}">
+<meta name="theme-color" content="#0b3d2e">
+<link rel="icon" href="{% static 'outlet/logo.png' %}">
+<style>
+:root{--green:#0b3d2e;--gold:#c9a227;--bg:#f6f3ec}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial;background:var(--bg);color:#1c2b25}
+header{background:var(--green);color:#fff;padding:10px 14px;display:flex;gap:12px;align-items:center}
+header img{height:52px;background:#fff;border-radius:8px;padding:2px}
+header h1{font-size:20px;margin:0}header small{color:var(--gold)}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-bottom:2px solid var(--gold)}
+nav a{color:var(--green);text-decoration:none;font-weight:600;padding:6px 10px;border:1px solid #d8d2c2;border-radius:20px;font-size:14px}
+main{max-width:1100px;margin:auto;padding:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:#fff;border-top:4px solid var(--gold);border-radius:12px;padding:14px;box-shadow:0 1px 4px #0002}
+.card b{font-size:20px;color:var(--green);display:block;margin-top:6px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
+th,td{padding:9px;text-align:left;border-bottom:1px solid #eee;font-size:14px}
+th{background:var(--green);color:#fff}.wrap{overflow-x:auto}
+form p{margin:10px 0}input,select,textarea{width:100%;padding:11px;border:1px solid #bbb;border-radius:8px;font-size:16px}
+button{background:var(--green);color:#fff;border:0;padding:12px 20px;border-radius:8px;font-size:16px;cursor:pointer}
+textarea.report{height:220px;font-family:monospace}
+@media(max-width:600px){header h1{font-size:17px}.card b{font-size:17px}}
+</style></head><body>
+<header><img src="{% static 'outlet/logo.png' %}" alt="Mr. Twelve logo">
+<div><h1>MR. TWELVE</h1><small>Home Appliances | Commander City, Karachi</small></div></header>
+{% if user.is_authenticated %}<nav>
+<a href="{% url 'dashboard' %}">Home</a><a href="{% url 'add_payment' %}">+ Collection</a>
+<a href="{% url 'add_sale' %}">+ Sale</a><a href="{% url 'sales' %}">Cases</a>
+<a href="{% url 'add_expense' %}">+ Kharcha</a><a href="{% url 'inventory' %}">Inventory</a>
+<a href="{% url 'add_stock' %}">Stock +/-</a><a href="{% url 'ledger' %}">Ledger</a>
+<a href="{% url 'daily_closing' %}">Daily Closing</a>
+<a href="{% url 'monthly_closing' %}">Monthly Profit</a>
+<a href="{% url 'balance_sheet' %}">Balance Sheet</a>
+<a href="{% url 'add_customer' %}">+ Customer</a>
+<a href="{% url 'add_product' %}">+ Product</a>
+<a href="{% url 'settings' %}">Opening Balance</a>
+<form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button style="padding:6px 12px;font-size:14px">Logout</button></form>
+</nav>{% endif %}
+<main>{% block content %}{% endblock %}</main>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register("{% static 'outlet/sw.js' %}").catch(()=>{})}</script>
+</body></html>

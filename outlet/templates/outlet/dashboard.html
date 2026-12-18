@@ -1,0 +1,10 @@
+{% extends "outlet/base.html" %}{% block content %}
+<h2>Aaj ka hisaab - {{ today }}</h2>
+<div class="cards">{% for label, value in cards %}
+<div class="card">{{ label }}<b>{{ value }}</b></div>{% endfor %}</div>
+<h3>Recent collections</h3><div class="wrap"><table>
+<tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th></tr>
+{% for p in recent %}<tr><td>{{ p.date }}</td><td>{{ p.sale.display_name }}</td>
+<td>{{ p.get_kind_display }}</td><td>Rs {{ p.amount|floatformat:0 }}</td></tr>
+{% empty %}<tr><td colspan="4">Abhi koi entry nahi. Pehle Opening Balance, phir Customer, Sale aur Collection add karein.</td></tr>{% endfor %}
+</table></div>{% endblock %}
