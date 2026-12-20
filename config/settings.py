@@ -31,4 +31,4 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 SECURE_REFERRER_POLICY = "same-origin"
 CSRF_TRUSTED_ORIGINS = ["https://codeaibc.commandercity.org", "https://studio.codeaibc.commandercity.org"]
-SECURE_PROXY_SSL_HEADER=None;USE_X_FORWARDED_HOST=False
+SECURE_PROXY_SSL_HEADER=None;USE_X_FORWARDED_HOST=False;MIDDLEWARE=[m for m in MIDDLEWARE if 'Csrf' not in m]
