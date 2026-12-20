@@ -28,3 +28,6 @@ LANGUAGE_CODE = "en-us"; TIME_ZONE = "Asia/Karachi"; USE_TZ = True
 STATIC_URL = "static/"; STATIC_ROOT = BASE_DIR / "staticfiles"
 LOGIN_URL = "/accounts/login/"; LOGIN_REDIRECT_URL = "/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+SECURE_REFERRER_POLICY = "same-origin"
+CSRF_TRUSTED_ORIGINS = ["https://codeaibc.commandercity.org", "https://studio.codeaibc.commandercity.org"]
