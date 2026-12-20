@@ -167,16 +167,17 @@ class Sale(models.Model):
 
     @property
     def instalment_payments(self):
-        return self.payments.exclude(kind=Payment.LATE)
+        # Python filtering, so a prefetched list costs no extra queries.
+        return [p for p in self.payments.all() if p.kind != Payment.LATE]
 
     @property
     def paid(self):
         """Instalment money received (advance aur late charges ke baghair)."""
-        return self.instalment_payments.aggregate(s=models.Sum("amount"))["s"] or ZERO
+        return sum((p.amount for p in self.instalment_payments), ZERO)
 
     @property
     def total_instalments_paid(self):
-        return self.instalment_payments.count()
+        return len(self.instalment_payments)
 
     @property
     def total_amount_paid(self):
@@ -199,8 +200,7 @@ class Sale(models.Model):
 
     @property
     def late_charges_paid(self):
-        return self.payments.filter(kind=Payment.LATE).aggregate(
-            s=models.Sum("amount"))["s"] or ZERO
+        return sum((p.amount for p in self.payments.all() if p.kind == Payment.LATE), ZERO)
 
     @property
     def surcharge_remaining(self):
@@ -275,9 +275,9 @@ class Payment(models.Model):
         return self.profit_portion * self.commission_rate
 
 class Expense(models.Model):
-    SALARY, RENT, MAINT, OTHER = "salary", "rent", "maintenance", "other"
+    SALARY, RENT, MAINT, UTIL, OTHER = "salary", "rent", "maintenance", "utilities", "other"
     KIND = [(SALARY, "Salary"), (RENT, "Shop rent"),
-            (MAINT, "Maintenance"), (OTHER, "Other expense")]
+            (MAINT, "Maintenance"), (UTIL, "Utilities"), (OTHER, "Other expense")]
     date = models.DateField(default=timezone.localdate)
     kind = models.CharField(max_length=20, choices=KIND, default=OTHER)
     title = models.CharField(max_length=200)

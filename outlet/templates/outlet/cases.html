@@ -1,12 +1,17 @@
-{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
-<form method="get"><p><input type="search" name="q" value="{{ q }}"
- placeholder="Search: name / address / item / model / contact / ID card">
-<button type="submit">Search karein</button></p></form>
-<p>Sab columns optional hain. Blank = —, blank naam = Bina naam case.
-Naam par click karke case kholein, wahan se Edit bhi hoga.</p>
-<div class="wrap"><table><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr>
-{% for c in cases %}<tr>{% for cell in c.row %}
-<td>{% if forloop.first %}<a href="{% url 'sale_detail' c.sale.pk %}">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>
-{% endfor %}</tr>
-{% empty %}<tr><td colspan="18">Abhi koi record nahi.</td></tr>{% endfor %}
-</table></div>{% endblock %}
+{% extends "outlet/base.html" %}{% block title %}Cases{% endblock %}{% block content %}
+<header class="head"><h1>Sales / cases register</h1><p class="head__sub">{{ page.paginator.count }} cases. Naam par click karke case kholein.</p>
+<div class="head__act"><a class="btn btn--quiet" href="?{% if keep %}{{ keep }}&amp;{% endif %}export=1">Excel (CSV)</a><a class="btn" href="{% url 'add_sale' %}">Nayi sale</a></div></header>
+<form method="get" class="filters" role="search">
+  <div class="field field--wide"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Name, address, item, model, contact, ID card"></div>
+  <div class="field"><label for="type">Type</label><select id="type" name="type" data-auto><option value="">Sab</option>{% for v, l in types %}<option value="{{ v }}"{% if v == type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="status">Baqaya</label><select id="status" name="status" data-auto><option value="">Sab</option><option value="due"{% if status == 'due' %} selected{% endif %}>Baqaya hai</option><option value="clear"{% if status == 'clear' %} selected{% endif %}>Clear</option></select></div>
+  <div class="field"><label for="sort">Tarteeb</label><select id="sort" name="sort" data-auto>{% for v, l in sorts %}<option value="{{ v }}"{% if v == sort %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <button class="btn btn--quiet" type="submit">Search karein</button>
+</form>
+{% if cases %}<div class="scroll" tabindex="0" role="region" aria-label="Cases register"><table class="stack register">
+<thead><tr>{% for h in head %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+<tbody>{% for c in cases %}<tr>{% for label, cell in c.row %}{% if forloop.first %}<th scope="row"><a href="{% url 'sale_detail' c.sale.pk %}">{{ cell }}</a></th>{% else %}<td data-label="{{ label }}"{% if label not in "Contact Number, Purchased Item Description, Item price (Rs.), Total Amount Paid, Total Outstanding" %} class="more"{% endif %}>{{ cell }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>{% include "outlet/_pager.html" %}
+{% elif q or type or status %}<p class="empty">Is search par koi case nahi mila. <a href="{% url 'sales' %}">Sab cases dekhein</a></p>
+{% else %}<p class="empty">Abhi koi case nahi. <a href="{% url 'add_sale' %}">Pehli sale likhein</a></p>{% endif %}
+{% endblock %}

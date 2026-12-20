@@ -1,0 +1,22 @@
+/* Mr. Twelve colours on Django's own admin (works in its light and dark mode). */
+html:root, html[data-theme="light"], html[data-theme="dark"] {
+  --primary: #14573f; --secondary: #0b3d2e; --accent: #e3bf4b; --primary-fg: #ffffff;
+  --header-bg: #0b3d2e; --header-color: #f3f7f4; --header-link-color: #ffffff; --header-branding-color: #e3bf4b;
+  --breadcrumbs-bg: #14573f; --breadcrumbs-fg: #dfeae4; --breadcrumbs-link-fg: #ffffff;
+  --button-bg: #14573f; --button-hover-bg: #0b3d2e; --default-button-bg: #0b3d2e; --default-button-hover-bg: #072a1f;
+  --object-tools-bg: #14573f; --object-tools-hover-bg: #0b3d2e;
+  --font-family-primary: "Public Sans", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+html:root:not([data-theme="dark"]) { --link-fg: #14573f; --link-hover-color: #0b3d2e; }
+.module h2, .module caption, .inline-group h2 { text-transform: none; letter-spacing: 0; font-size: 0.875rem; }
+thead th, #user-tools { text-transform: none; letter-spacing: 0; }
+#changelist .results { overflow-x: auto; }
+#user-tools button, .object-tools a, #changelist-filter h2, #changelist-filter-header { text-transform: none; letter-spacing: 0; }
+.object-tools a { display: inline-flex; align-items: center; padding-block: 0; }
+.button, input[type="submit"], .object-tools a, #changelist-search input[type="submit"] { border-radius: 6px; min-height: 2.5rem; }
+@media (max-width: 767px) { .submit-row input, .submit-row a { width: 100%; } input, select, textarea { font-size: 16px !important; } }
+#changelist #toolbar { padding: 12px; } #changelist-search > div { display: flex; align-items: center; gap: 8px; }
+#changelist-search input[type="text"], #changelist .actions select { min-height: 2.5rem; border-radius: 6px; }
+#result_list td, #result_list th { padding-block: 10px; }
+#result_list .field-total_price_rs, #result_list .field-amount_rs, #result_list .field-date { white-space: nowrap; }
+@media (max-width: 767px) { #result_list th, #result_list td { min-width: 8rem; } #result_list .action-checkbox, #result_list .action-checkbox-column { min-width: 0; } }

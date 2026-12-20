@@ -73,7 +73,7 @@ def commission_with_carry(year, month):
 def balance_sheet():
     cash, bank = cash_bank_balance()
     # Receivable = Total Outstanding (Balance Amount + remaining Surcharge).
-    receivable = sum((s.total_outstanding for s in Sale.objects.exclude(sale_type=Sale.CASH)
+    receivable = sum((s.total_outstanding for s in Sale.objects.exclude(sale_type=Sale.CASH).prefetch_related("payments")
                       if s.total_outstanding > 0), ZERO)
     inventory = sum((p.stock_value for p in Product.objects.all()), ZERO)
     return dict(cash=cash, bank=bank, receivable=receivable, inventory=inventory,

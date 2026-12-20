@@ -1,3 +1,15 @@
-{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save karein</button></form>
+{% extends "outlet/base.html" %}{% block content %}
+<p class="crumb"><a href="{{ back }}">Wapas</a></p>
+<header class="head"><h1>{{ title }}</h1>{% if intro %}<p class="head__sub">{{ intro }}</p>{% endif %}
+{% if kind and user.is_staff %}<div class="head__act"><a class="btn btn--quiet" href="{% url 'record_delete' kind pk %}">Delete</a></div>{% endif %}</header>
+<form method="post" class="entry" data-entry>{% csrf_token %}
+<div class="entry__fields">
+{% for e in form.non_field_errors %}<p class="note note--bad field--full" role="alert">{{ e }}</p>{% endfor %}
+{% for field in form %}{% if form.sale_type %}{% if field.name == 'customer' %}<h2 class="field--full">Customer</h2>{% elif field.name == 'product' %}<h2 class="field--full">Item</h2>{% elif field.name == 'cost_price' %}<h2 class="field--full">Hisaab</h2>{% endif %}{% endif %}{% include "outlet/_field.html" %}{% endfor %}
+</div>
+<div class="entry__foot">
+{% if form.sale_type or form.dealer_price %}<dl class="calc" data-calc="{% if form.sale_type %}sale{% else %}purchase{% endif %}" aria-live="polite" hidden></dl>{% endif %}
+<button class="btn" type="submit">Save karein</button></div>
+</form>
+{% if demo %}<section class="aside"><h2>Demo data</h2><p>Register mein abhi farzi (demo) cases, customers aur kharchay shamil hain. Asli hisaab shuru karne se pehle inhein hata dein.</p><a class="btn btn--quiet" href="{% url 'clear_demo' %}">Demo data delete karein</a></section>{% endif %}
 {% endblock %}

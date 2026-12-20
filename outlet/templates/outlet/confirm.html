@@ -1,0 +1,6 @@
+{% extends "outlet/base.html" %}{% block content %}
+<header class="head"><h1>{{ title }}</h1></header>
+<form method="post" class="confirm">{% csrf_token %}
+<p><b>{{ what }}</b></p>{% if note %}<p>{{ note }}</p>{% endif %}{% if not blocked %}<p>Ye wapas nahi aa sakta.</p>{% endif %}
+<div class="row">{% if not blocked %}<button class="btn btn--bad" type="submit">{{ button }}</button>{% endif %}<a class="btn btn--quiet" href="{{ back }}">Wapas</a></div>
+</form>{% endblock %}

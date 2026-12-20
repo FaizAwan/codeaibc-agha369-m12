@@ -1,6 +1,17 @@
 from django import forms
 from .models import Sale, Payment, Expense, Product, StockMovement, Customer, Setting
 
+def date_input():
+    # Browsers only show a saved date when it is written as 2026-12-20.
+    return forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+
+
+def positive(amount):
+    if amount is not None and amount <= 0:
+        raise forms.ValidationError("Amount 0 se zyada hona chahiye.")
+    return amount
+
+
 class SaleForm(forms.ModelForm):
     """Case entry: EVERY column optional.
 
@@ -10,12 +21,13 @@ class SaleForm(forms.ModelForm):
     """
     class Meta:
         model = Sale
-        fields = ["sale_type", "customer_name", "address", "contact_number",
-                  "id_card_number", "item_description", "no_of_items", "item_model",
+        fields = ["sale_type", "customer", "customer_name", "contact_number",
+                  "id_card_number", "address", "product", "item_description",
+                  "item_model", "no_of_items",
                   "date", "cost_price", "total_price", "down_payment",
                   "instalments_total", "instalment_amount", "surcharge",
-                  "remarks", "customer", "product"]
-        labels = {"customer_name": "Name", "address": "Address",
+                  "remarks"]
+        labels = {"sale_type": "Sale type", "customer_name": "Name", "address": "Address",
                   "contact_number": "Contact Number",
                   "id_card_number": "ID Card Number",
                   "item_description": "Purchased Item Description",
@@ -28,7 +40,7 @@ class SaleForm(forms.ModelForm):
                   "surcharge": "Surcharge", "remarks": "Remarks",
                   "customer": "Existing customer (optional)",
                   "product": "Existing product (optional)"}
-        widgets = {"date": forms.DateInput(attrs={"type": "date"}),
+        widgets = {"date": date_input(),
                    "remarks": forms.Textarea(attrs={"rows": 2})}
         help_texts = {
             "sale_type": "Sab columns optional hain. Blank naam = 'Bina naam case'.",
@@ -42,6 +54,13 @@ class SaleForm(forms.ModelForm):
         for field in self.fields.values():
             field.required = False
 
+    def clean(self):
+        data = super().clean()
+        for name in ("cost_price", "total_price", "down_payment", "instalment_amount", "surcharge"):
+            if (data.get(name) or 0) < 0:
+                self.add_error(name, "Minus amount nahi ho sakta.")
+        return data
+
     def clean_sale_type(self):
         return self.cleaned_data.get("sale_type") or Sale.INSTALMENT
 
@@ -49,24 +68,46 @@ class PaymentForm(forms.ModelForm):
     class Meta:
         model = Payment
         fields = ["sale", "date", "kind", "amount", "note"]
-        widgets = {"date": forms.DateInput(attrs={"type": "date"})}
+        labels = {"sale": "Case", "kind": "Type", "amount": "Amount (Rs)"}
+        widgets = {"date": date_input()}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["sale"].queryset = Sale.objects.select_related(
+            "customer", "product").prefetch_related("payments").order_by("-id")
+        self.fields["sale"].label_from_instance = lambda s: " - ".join(
+            x for x in (s.display_name, s.display_item, f"baqaya Rs {s.total_outstanding:,.0f}"
+                        if s.sale_type != Sale.CASH else "cash sale") if x)
+
+    def clean_amount(self): return positive(self.cleaned_data["amount"])
 
 class ExpenseForm(forms.ModelForm):
     class Meta:
         model = Expense
         fields = ["date", "kind", "title", "amount", "paid_from"]
-        widgets = {"date": forms.DateInput(attrs={"type": "date"})}
+        labels = {"kind": "Type", "title": "Tafseel", "amount": "Amount (Rs)"}
+        widgets = {"date": date_input()}
+
+    def clean_amount(self): return positive(self.cleaned_data["amount"])
 
 class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
         fields = ["name", "sku", "cost_price", "sale_price", "stock_qty"]
+        labels = {"sku": "SKU", "cost_price": "Cost price (Rs)",
+                  "sale_price": "Sale price (Rs)", "stock_qty": "Stock quantity"}
 
 class StockMovementForm(forms.ModelForm):
     class Meta:
         model = StockMovement
         fields = ["product", "date", "qty_change", "note"]
-        widgets = {"date": forms.DateInput(attrs={"type": "date"})}
+        labels = {"qty_change": "Quantity (+ / -)"}
+        widgets = {"date": date_input()}
+
+    def clean_qty_change(self):
+        if not self.cleaned_data["qty_change"]:
+            raise forms.ValidationError("0 se stock nahi badalta: + ya - quantity likhein.")
+        return self.cleaned_data["qty_change"]
 
 class CustomerForm(forms.ModelForm):
     class Meta:
@@ -83,12 +124,14 @@ class SettingForm(forms.ModelForm):
     class Meta:
         model = Setting
         fields = ["opening_cash", "opening_bank", "monthly_advance"]
+        labels = {"opening_cash": "Opening cash (Rs)", "opening_bank": "Opening bank (Rs)",
+                  "monthly_advance": "Monthly advance (Rs)"}
 
 
 
 class PurchaseForm(forms.Form):
     # Purchasing: dealer price + transportation-in/labor = item cost.
-    date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    date = forms.DateField(widget=date_input())
     dealer_name = forms.CharField(label="Dealer name")
     product = forms.ModelChoiceField(queryset=Product.objects.all(), required=False, label="Existing inventory item (optional)")
     new_product_name = forms.CharField(required=False, label="Ya naya item name (agar existing item select nahi kiya)")
@@ -108,3 +151,18 @@ class PurchaseForm(forms.Form):
         if (cleaned.get("paid_amount") or 0) > total_cost:
             raise forms.ValidationError("Paid amount total item cost se zyada nahi ho sakta.")
         return cleaned
+
+
+class DealerPaymentForm(forms.Form):
+    """Udhaar ki wapsi: adds to what was already paid on one purchase."""
+    amount = forms.DecimalField(min_value=1, max_digits=14, decimal_places=2, label="Amount (Rs)")
+
+    def __init__(self, *args, purchase, **kwargs):
+        self.purchase = purchase
+        super().__init__(*args, **kwargs)
+
+    def clean_amount(self):
+        if self.cleaned_data["amount"] > self.purchase.payable_amount:
+            raise forms.ValidationError(
+                f"Is purchase par sirf Rs {self.purchase.payable_amount:,.0f} baqi hain.")
+        return self.cleaned_data["amount"]

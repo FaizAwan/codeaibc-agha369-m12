@@ -1,45 +1,52 @@
 {% load static %}<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="ur-Latn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mr. Twelve</title>
+<title>{% block title %}{{ title|default:"Mr. Twelve" }}{% endblock %} | Mr. Twelve</title>
+<meta name="description" content="Mr. Twelve Home Appliances, Commander City Karachi: cases, collections, stock aur hisaab.">
+<meta name="robots" content="noindex">
 <link rel="manifest" href="{% static 'outlet/manifest.json' %}">
 <meta name="theme-color" content="#0b3d2e">
 <link rel="icon" href="{% url 'logo' %}">
-<style>
-:root{--green:#0b3d2e;--gold:#c9a227;--bg:#f6f3ec}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial;background:var(--bg);color:#1c2b25}
-header{background:var(--green);color:#fff;padding:10px 14px;display:flex;gap:12px;align-items:center}
-header img{height:52px;background:#fff;border-radius:8px;padding:2px}
-header h1{font-size:20px;margin:0}header small{color:var(--gold)}
-nav{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-bottom:2px solid var(--gold)}
-nav a{color:var(--green);text-decoration:none;font-weight:600;padding:6px 10px;border:1px solid #d8d2c2;border-radius:20px;font-size:14px}
-main{max-width:1100px;margin:auto;padding:16px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.card{background:#fff;border-top:4px solid var(--gold);border-radius:12px;padding:14px;box-shadow:0 1px 4px #0002}
-.card b{font-size:20px;color:var(--green);display:block;margin-top:6px}
-table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
-th,td{padding:9px;text-align:left;border-bottom:1px solid #eee;font-size:14px}
-th{background:var(--green);color:#fff}.wrap{overflow-x:auto}
-form p{margin:10px 0}input,select,textarea{width:100%;padding:11px;border:1px solid #bbb;border-radius:8px;font-size:16px}
-button{background:var(--green);color:#fff;border:0;padding:12px 20px;border-radius:8px;font-size:16px;cursor:pointer}
-textarea.report{height:220px;font-family:monospace}
-@media(max-width:600px){header h1{font-size:17px}.card b{font-size:17px}}
-</style></head><body>
-<header><img src="{% url 'logo' %}" alt="Mr. Twelve logo">
-<div><h1>MR. TWELVE</h1><small>Home Appliances | Commander City, Karachi</small></div></header>
-<nav>
-<a href="{% url 'dashboard' %}">Home</a><a href="{% url 'add_payment' %}">+ Collection</a>
-<a href="{% url 'add_sale' %}">+ Sale</a><a href="{% url 'sales' %}">Cases</a>
-<a href="{% url 'add_expense' %}">+ Kharcha</a><a href="{% url 'inventory' %}">Inventory</a>
-<a href="{% url 'add_stock' %}">Stock +/-</a><a href="{% url 'ledger' %}">Ledger</a><a href="{% url 'purchasing' %}">Purchasing</a><a href="{% url 'purchase_add' %}">+ Purchase</a></a>
-<a href="{% url 'daily_closing' %}">Daily Closing</a>
-<a href="{% url 'monthly_closing' %}">Monthly Profit</a>
-<a href="{% url 'balance_sheet' %}">Balance Sheet</a>
-<a href="{% url 'add_customer' %}">+ Customer</a>
-<a href="{% url 'add_product' %}">+ Product</a>
-<a href="{% url 'settings' %}">Opening Balance</a>
-
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'outlet/app.css' %}">
+<script>document.documentElement.classList.add('js')</script>
+</head><body class="{% if user.is_authenticated %}shell{% else %}plain{% endif %}">
+<a class="skip" href="#main">Seedha content par jayein</a>
+{% if user.is_authenticated %}
+<svg width="0" height="0" aria-hidden="true" class="sprite"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-cash" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5M6.5 12h.01M17.5 12h.01"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</defs></svg>
+<aside class="side" id="menu">
+  <a class="brand" href="{% url 'dashboard' %}" aria-label="Mr. Twelve home"><img src="{% url 'logo' %}" alt="Mr. Twelve Home Appliances" width="132" height="52"></a>
+  <nav aria-label="Menu">{% for group, links in nav %}
+    <h2 class="side__group">{{ group }}</h2>
+    <ul>{% for name, label in links %}<li><a href="{% url name %}"{% if name == here %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endfor %}</ul>{% endfor %}
+  </nav>
+  <div class="side__foot">
+    <p class="side__who">{{ user.get_full_name|default:user.username }}</p>
+    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin panel</a>{% endif %}
+    <a href="{% url 'password_change' %}"{% if here == 'password_change' %} aria-current="page"{% endif %}>Password badlein</a>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="side__out">Logout</button></form>
+  </div>
+</aside>
+{% endif %}
+<main id="main" tabindex="-1">
+{% for message in messages %}<p class="note{% if message.tags == 'error' %} note--bad{% endif %}" role="status">{{ message }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+{% if user.is_authenticated %}
+<nav class="dock" aria-label="Jaldi wale kaam">
+  <a href="{% url 'dashboard' %}"{% if here == 'dashboard' %} aria-current="page"{% endif %}><svg><use href="#i-home"/></svg>Home</a>
+  <a href="{% url 'add_payment' %}"{% if here == 'add_payment' %} aria-current="page"{% endif %}><svg><use href="#i-cash"/></svg>Collection</a>
+  <a href="{% url 'add_sale' %}"{% if here == 'add_sale' %} aria-current="page"{% endif %}><svg><use href="#i-plus"/></svg>Sale</a>
+  <a href="{% url 'sales' %}"{% if here == 'sales' %} aria-current="page"{% endif %}><svg><use href="#i-list"/></svg>Cases</a>
+  <button type="button" data-menu aria-expanded="false" aria-controls="menu"><svg><use href="#i-menu"/></svg>Menu</button>
 </nav>
-<main>{% for message in messages %}<p style="background:#e6f4ea;border:1px solid #0b5d3b;padding:10px;border-radius:8px">{{ message }}</p>{% endfor %}{% block content %}{% endblock %}</main>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register("{% static 'outlet/sw.js' %}").catch(()=>{})}</script>
+{% endif %}
+<script src="{% static 'outlet/app.js' %}" defer></script>
 </body></html>

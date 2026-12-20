@@ -1,8 +1,10 @@
-{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
-{% if date_value %}<form method="get"><p><input type="date" name="date" value="{{ date_value }}">
-<button type="submit">Date dekhein</button></p></form>{% endif %}
-<div class="wrap"><table>{% for a,b in rows %}<tr><td>{{ a }}</td><td><b>{{ b }}</b></td></tr>{% endfor %}</table></div>
-<h3>Boss ko bhejne wali report (copy karein)</h3>
-<textarea class="report" id="rep" readonly>{{ report }}</textarea>
-<p><button onclick="navigator.clipboard.writeText(document.getElementById('rep').value);this.textContent='Copy ho gaya'">Report copy karein</button></p>
-{% endblock %}
+{% extends "outlet/base.html" %}{% block content %}
+<header class="head"><h1>{{ title }}</h1>{% if day %}<p class="head__sub">{{ day|date:"l, j F Y" }}</p>{% endif %}</header>
+{% if day or month %}<form method="get" class="filters">{% if day %}<div class="field"><label for="date">Date</label><input type="date" id="date" name="date" value="{{ day|date:'Y-m-d' }}" data-auto></div>{% else %}<div class="field"><label for="month">Mahina</label><input type="month" id="month" name="month" value="{{ month }}" data-auto></div>{% endif %}
+<button class="btn btn--quiet" type="submit">Dekhein</button></form>{% endif %}
+<div class="split">
+<section><dl class="lines lines--report">{% for label, value, strong in rows %}<div{% if strong %} class="is-sum"{% endif %}><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></section>
+<section class="send"><h2><label for="rep">Boss ko bhejne wali report</label></h2>
+<textarea id="rep" readonly rows="{{ rows|length|add:3 }}">{{ report }}</textarea>
+<div class="row"><button class="btn" type="button" data-copy="rep">Report copy karein</button><a class="btn btn--quiet" href="{{ share }}" target="_blank" rel="noopener">WhatsApp par bhejein</a></div></section>
+</div>{% endblock %}

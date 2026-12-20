@@ -1,3 +1,7 @@
-{% extends "outlet/base.html" %}{% block content %}<h2>Login</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Login</button></form>
-{% endblock %}
+{% extends "outlet/base.html" %}{% block title %}Login{% endblock %}{% block content %}
+<div class="gate"><img src="{% url 'logo' %}" alt="Mr. Twelve Home Appliances" width="198" height="78">
+<h1>Login</h1>
+<form method="post">{% csrf_token %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+{% for e in form.non_field_errors %}<p class="note note--bad" role="alert">{{ e }}</p>{% endfor %}
+{% for field in form %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for e in field.errors %}<p class="field__bad" id="{{ field.auto_id }}_error">{{ e }}</p>{% endfor %}</div>{% endfor %}
+<button class="btn" type="submit">Login karein</button></form></div>{% endblock %}

@@ -1,0 +1,5 @@
+{% if page.paginator.num_pages > 1 %}<nav class="pager" aria-label="Pages">
+{% if page.has_previous %}<a class="btn btn--quiet btn--sm" href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ page.previous_page_number }}">Pichla</a>{% endif %}
+<span>Page {{ page.number }} / {{ page.paginator.num_pages }}</span>
+{% if page.has_next %}<a class="btn btn--quiet btn--sm" href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ page.next_page_number }}">Agla</a>{% endif %}
+</nav>{% endif %}

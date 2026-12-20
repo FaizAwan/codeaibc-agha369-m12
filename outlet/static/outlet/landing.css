@@ -1,0 +1,64 @@
+/* Hallmark · shape: Marquee Hero · genre: modern-minimal · theme: brand
+ * paper: oklch(97.6% 0.006 165) · accent: oklch(33% 0.062 165) · display: Public Sans · body: Public Sans
+ * hero: Banner · nav: edge-aligned · footer: statement · signature: the real dashboard standing across the green edge · imagery: screenshots 3 · draw: 2e53af, pricing and code refused (no prices, no API)
+ * waive 23: the deep green is the shop's own colour field (--color-deep), not the accent
+ * waive 79: the dashboard screenshot fills the space the linter measures as empty
+ * axes: light/grotesk-sans/chromatic-green · posture: utilitarian · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V3 · weakest: V, the brand and one family stay; the real screens carry the difference */
+@import url("./tokens.css");
+@import url("./base.css");
+:root { --text-hero: clamp(2.5rem, 1.4rem + 4.4vw, 5rem); --text-h2: clamp(1.75rem, 1.3rem + 1.6vw, 2.75rem); --container: 80rem; --gutter: 40px; }
+html { scroll-behavior: smooth; scroll-padding-top: var(--space-lg); }
+.skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); background: var(--color-paper); color: var(--color-ink); }
+.skip:focus-visible { top: var(--space-md); }
+.close { background: var(--color-deep); }
+.top, .close { color: var(--color-on-deep); }
+.top { --stand: clamp(6rem, 20vw, 18rem); background: linear-gradient(var(--color-deep) calc(100% - var(--stand)), var(--color-paper) 0); }
+.top :focus-visible, .close :focus-visible { outline-color: var(--color-gold); }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 80px; }
+.nav nav { display: flex; gap: var(--space-lg); }
+.nav nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.nav nav a:hover { color: var(--color-gold); }
+.nav nav a:active { transform: translateY(1px); }
+.hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: var(--space-2xl); align-items: end; padding-block: var(--space-xl); }
+.hero h1 { max-width: 13ch; font-size: var(--text-hero); line-height: 1.02; letter-spacing: -0.035em; }
+.lead { margin-bottom: var(--space-lg); font-size: var(--text-lg); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 var(--space-lg); border: 1px solid var(--color-gold); border-radius: var(--radius-input); background: var(--color-gold); color: var(--color-ink); font: 700 var(--text-md)/1 var(--font-body); white-space: nowrap; text-decoration: none; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.btn:hover { background: var(--color-on-deep); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+main img, .hero__shot img { border-radius: var(--radius-card); outline: 1px solid var(--color-rule); outline-offset: -1px; }
+.hero__shot img { width: 100%; }
+main h2, .close h2 { max-width: 18ch; font-size: var(--text-h2); line-height: 1.1; }
+main p { margin-top: var(--space-md); max-width: 46ch; color: var(--color-ink-2); }
+.case { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--space-2xl); align-items: center; padding-block: var(--section-gap-s); }
+.case img { width: 100%; }
+.field-band { padding-block: var(--space-3xl); background: var(--color-paper-2); }
+.index { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2xl); margin: var(--space-xl) 0 0; }
+.index > div { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: var(--space-md); align-items: baseline; min-height: 80px; padding-block: var(--space-md); border-top: 1px solid var(--color-edge); }
+.index dt { font-weight: 700; }
+.index dd { margin: 0; color: var(--color-ink-2); }
+.phone { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-2xl); align-items: center; padding-block: var(--section-gap-s); }
+.phone img { justify-self: end; width: min(100%, 22rem); }
+.close .container { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2xl) var(--space-lg); align-items: center; padding-block: var(--space-3xl) var(--space-xl); }
+.close__who { grid-column: 1 / -1; max-width: none; padding-top: var(--space-lg); border-top: 1px solid var(--color-deep-2); color: var(--color-on-deep-2); }
+@media (max-width: 60rem) {
+  :root { --gutter: 24px; }
+  .hero, .case, .phone { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .hero { gap: var(--space-lg); padding-block: var(--space-lg) var(--space-xl); }
+  .index { grid-template-columns: minmax(0, 1fr); }
+  .phone img { order: 2; justify-self: start; }
+}
+@media (max-width: 40rem) {
+  :root { --gutter: 16px; }
+  .nav nav { gap: var(--space-md); }
+  .nav nav a:nth-child(2) { display: none; }
+  .hero .btn, .close .btn { width: 100%; }
+  /* keep the dashboard readable: show its left part at a legible size */
+  .hero__shot img { height: 20rem; object-fit: cover; object-position: 26% 0; }
+  .case img { height: 22rem; object-fit: cover; object-position: 0 0; }
+  .index > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); }
+  .phone img { justify-self: center; }
+  .close .container { grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); padding-top: var(--space-2xl); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }

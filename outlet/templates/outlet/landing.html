@@ -1,0 +1,59 @@
+{% load static %}<!doctype html>
+<html lang="ur-Latn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr. Twelve: qist, stock aur dukaan ka hisaab</title>
+<meta name="description" content="Mr. Twelve Home Appliances ka software: qist cases, collections, stock, purchasing aur daily closing ek jagah.">
+<meta name="theme-color" content="#0b3d2e">
+<link rel="icon" href="{% url 'logo' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'outlet/landing.css' %}">
+</head><body>
+<a class="skip" href="#main">Seedha content par jayein</a>
+<div class="top">
+<header class="container nav">
+  <a href="{% url 'landing' %}" aria-label="Mr. Twelve home"><img src="{% url 'logo' %}" alt="Mr. Twelve Home Appliances" width="132" height="52"></a>
+  <nav aria-label="Menu"><a href="#features">Features</a><a href="#phone">Phone par</a>{% if user.is_authenticated %}<a href="{% url 'dashboard' %}">Dashboard</a>{% else %}<a href="{% url 'login' %}">Login</a>{% endif %}</nav>
+</header>
+<div class="container hero">
+  <h1>Dukaan ka poora hisaab, ek jagah</h1>
+  <div class="hero__side"><p class="lead">Qist cases, collections, stock aur roz ki closing, seedha browser mein.</p>
+  {% if user.is_authenticated %}<a class="btn btn--gold" href="{% url 'dashboard' %}">Dashboard kholein</a>{% else %}<a class="btn btn--gold" href="{% url 'login' %}">Login karein</a>{% endif %}</div>
+</div>
+<div class="container hero__shot"><img src="{% url 'shot' 'home' %}" alt="Dashboard: cash aur bank balance, aaj ki collection aur baqaya cases (demo data)" width="1440" height="810" fetchpriority="high"></div>
+</div>
+<main id="main">
+<section class="container case">
+  <div class="case__text"><h2>Kis se kitna lena hai</h2>
+  <p>Har case khud batata hai kitni raqam aa chuki, kitni qistein baqi hain aur surcharge kitna raha. Collection wahin se likh dein.</p></div>
+  <img src="{% url 'shot' 'case' %}" alt="Ek qist case: price, ada shuda raqam, baqaya aur collections (demo data)" width="1120" height="680">
+</section>
+
+<section class="field-band" id="features"><div class="container">
+  <h2>Software mein kya kya hai</h2>
+  <dl class="index">
+    <div><dt>Collection</dt><dd>Cash, online, recovery aur late charges alag.</dd></div>
+    <div><dt>Cases register</dt><dd>Naam, phone ya item se search, Excel mein download.</dd></div>
+    <div><dt>Customers</dt><dd>Contact, address aur unke cases.</dd></div>
+    <div><dt>Inventory</dt><dd>Stock ki ginti, cost aur value.</dd></div>
+    <div><dt>Purchasing</dt><dd>Transport samet cost, dealer ka udhaar.</dd></div>
+    <div><dt>Ledger</dt><dd>Jo aaya, jo gaya, date ke sath.</dd></div>
+    <div><dt>Daily closing</dt><dd>Din ki report WhatsApp par bhejein.</dd></div>
+    <div><dt>Monthly profit</dt><dd>Salary aur kharchay nikaal kar.</dd></div>
+    <div><dt>Balance sheet</dt><dd>Cash, bank, lena aur stock.</dd></div>
+    <div><dt>Admin panel</dt><dd>Staff ke login aur tamam records.</dd></div>
+  </dl>
+</div></section>
+
+<section class="container phone" id="phone">
+  <img src="{% url 'shot' 'phone' %}" alt="Phone par dashboard, neeche Home, Collection, Sale aur Cases ke button (demo data)" width="390" height="760">
+  <div><h2>Counter par bhi, raste mein bhi</h2>
+  <p>Phone par rozana ke kaam neeche angoothay ke paas hain. Recovery par gaye hon to collection usi waqt likh dein.</p></div>
+</section>
+</main>
+<footer class="close"><div class="container">
+  <h2>Aaj ka hisaab kholein</h2>
+  {% if user.is_authenticated %}<a class="btn btn--gold" href="{% url 'dashboard' %}">Dashboard kholein</a>{% else %}<a class="btn btn--gold" href="{% url 'login' %}">Login karein</a>{% endif %}
+  <p class="close__who">Mr. Twelve Home Appliances, Commander City, Karachi</p>
+</div></footer>
+</body></html>

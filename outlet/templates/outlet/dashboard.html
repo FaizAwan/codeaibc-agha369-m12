@@ -1,10 +1,29 @@
-{% extends "outlet/base.html" %}{% block content %}
-<h2>Aaj ka hisaab - {{ today }}</h2>
-<div class="cards">{% for label, value in cards %}
-<div class="card">{{ label }}<b>{{ value }}</b></div>{% endfor %}</div>
-<h3>Recent collections</h3><div class="wrap"><table>
-<tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th></tr>
-{% for p in recent %}<tr><td>{{ p.date }}</td><td>{{ p.sale.display_name }}</td>
-<td>{{ p.get_kind_display }}</td><td>Rs {{ p.amount|floatformat:0 }}</td></tr>
-{% empty %}<tr><td colspan="4">Abhi koi entry nahi. Pehle Opening Balance, phir Customer, Sale aur Collection add karein.</td></tr>{% endfor %}
-</table></div>{% endblock %}
+{% extends "outlet/base.html" %}{% block title %}Home{% endblock %}{% block content %}
+<header class="head"><h1>Aaj ka hisaab</h1><p class="head__sub">{{ today|date:"l, j F Y" }}</p>
+<div class="head__act"><a class="btn btn--quiet" href="{% url 'add_sale' %}">Nayi sale</a><a class="btn" href="{% url 'add_payment' %}">Collection lein</a></div></header>
+
+<section class="galla" aria-label="Galla">
+  <dl class="galla__now"><div><dt>Cash balance</dt><dd>{{ cash }}</dd></div><div><dt>Bank balance</dt><dd>{{ bank }}</dd></div></dl>
+  <dl class="galla__day">{% for label, value in day %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+</section>
+
+<div class="split">
+  <section><div class="sec"><h2>Baqaya cases</h2>{% if due_count %}<a href="{% url 'sales' %}?status=due&amp;sort=due">Sab {{ due_count }} dekhein</a>{% endif %}</div>
+  {% if due %}<ul class="due">{% for s in due %}<li>
+    <div class="due__who"><a href="{% url 'sale_detail' s.pk %}">{{ s.display_name }}</a><span>{{ s.display_item|default:"Item nahi likha" }}</span></div>
+    <div class="due__sum"><b>Rs {{ s.total_outstanding|floatformat:"0g" }}</b><progress max="100" value="{{ s.paid_percent }}" aria-label="Ada shuda hissa">{{ s.paid_percent }}%</progress><span>{{ s.paid_percent }}% ada</span></div>
+    <a class="btn btn--quiet btn--sm" href="{% url 'add_payment' %}?sale={{ s.pk }}">Collection<span class="visually-hidden"> {{ s.display_name }}</span></a>
+  </li>{% endfor %}</ul>{% else %}<p class="empty">Kisi case par baqaya nahi. Nayi instalment sale yahan nazar aayegi.</p>{% endif %}
+  </section>
+  <section><div class="sec"><h2>Lena dena</h2></div>
+  <dl class="lines">{% for label, value, url in standing %}<div><dt><a href="{% url url %}">{{ label }}</a></dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+  </section>
+</div>
+
+<section><div class="sec"><h2>Recent collections</h2><a href="{% url 'ledger' %}">Poora ledger</a></div>
+{% if recent %}<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">Customer</th><th scope="col">Date</th><th scope="col">Type</th><th scope="col" class="num">Amount</th></tr></thead>
+<tbody>{% for p in recent %}<tr><th scope="row"><a href="{% url 'sale_detail' p.sale_id %}">{{ p.sale.display_name }}</a></th><td data-label="Date">{{ p.date|date:"j M Y" }}</td>
+<td data-label="Type">{{ p.get_kind_display }}</td><td data-label="Amount" class="num">Rs {{ p.amount|floatformat:"0g" }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<p class="empty">Abhi koi entry nahi. Pehle Opening balance, phir Customer, Sale aur Collection add karein.</p>{% endif %}</section>
+{% endblock %}

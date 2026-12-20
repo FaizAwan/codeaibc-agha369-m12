@@ -1,68 +1,220 @@
+import csv
+from base64 import b64decode
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+from urllib.parse import quote
+
 from django.contrib import messages
-login_required = lambda v: v
-from django.db.models import Q, Sum
-from django.db import connection, transaction
-from django.shortcuts import get_object_or_404, render, redirect
+from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.views import LoginView
+from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Count, Q, Sum
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+
 from . import services
-from .forms import (SaleForm, PaymentForm, ExpenseForm, ProductForm,
-                    StockMovementForm, CustomerForm, SettingForm, PurchaseForm)
-from .models import REGISTER_HEADS, Sale, Payment, Expense, Product, Customer, Purchase, StockMovement
+from .forms import (CustomerForm, DealerPaymentForm, ExpenseForm, PaymentForm, ProductForm,
+                    PurchaseForm, SaleForm, SettingForm, StockMovementForm)
+from .models import (REGISTER_HEADS, Customer, Expense, Payment, Product, Purchase, Sale,
+                     StockMovement)
 
-def rs(v): return f"Rs {v:,.0f}"
+# Every page needs a login: LoginRequiredMiddleware in settings.py does that for all views.
+PER_PAGE = 25
 
-@login_required
+
+def rs(v): return f"-Rs\u00a0{-v:,.0f}" if v < 0 else f"Rs\u00a0{v:,.0f}"
+def total(qs, field="amount"): return qs.aggregate(v=Sum(field))["v"] or Decimal(0)
+
+
+NAV = [
+    ("Rozana", [("dashboard", "Home"), ("add_payment", "Collection"), ("add_sale", "Nayi sale"),
+                ("add_expense", "Kharcha")]),
+    ("Register", [("sales", "Cases"), ("customers", "Customers"), ("ledger", "Ledger")]),
+    ("Stock", [("inventory", "Inventory"), ("add_stock", "Stock +/-"), ("purchasing", "Purchasing")]),
+    ("Hisaab", [("daily_closing", "Daily closing"), ("monthly_closing", "Monthly profit"),
+                ("balance_sheet", "Balance sheet"), ("settings", "Opening balance")]),
+]
+PARENT = {"sale_detail": "sales", "sale_edit": "sales", "add_customer": "customers",
+          "add_product": "inventory", "purchase_add": "purchasing", "purchase_pay": "purchasing",
+          "clear_demo": "settings"}
+
+
+def shell(request):
+    """Menu + current page for base.html."""
+    name = request.resolver_match.url_name if request.resolver_match else ""
+    return {"nav": NAV, "here": PARENT.get(name, name)}
+
+
+class ShopLoginView(LoginView):
+    """Login with a brake: 8 wrong passwords lock that name + address for 15 minutes."""
+    template_name = "registration/login.html"
+    redirect_authenticated_user = True
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        form.fields["username"].label = "Email"
+        return form
+
+    def _key(self):
+        ip = self.request.META.get("HTTP_X_FORWARDED_FOR", self.request.META.get("REMOTE_ADDR", ""))
+        return "login:" + quote(f"{ip}:{self.request.POST.get('username', '')[:80].lower()}", safe="")
+
+    def post(self, request, *args, **kwargs):
+        if cache.get(self._key(), 0) >= 8:
+            messages.error(request, "Bohat zyada ghalat koshishein. 15 minute baad dobara login karein.")
+            return redirect("login")
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        cache.set(self._key(), cache.get(self._key(), 0) + 1, 900)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        cache.delete(self._key())
+        return super().form_valid(form)
+
+
+@login_not_required
+def admin_login(request):
+    """One login page (with the brake above) for the shop and the admin panel."""
+    if request.user.is_authenticated: raise PermissionDenied
+    return redirect(reverse("login") + "?next=" + quote(request.GET.get("next") or reverse("admin:index")))
+
+
+@login_not_required
+def logo_view(request):
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='264' height='104' viewBox='0 0 264 104'>"
+           "<rect width='264' height='104' rx='14' fill='#ffffff'/>"
+           "<text x='132' y='48' text-anchor='middle' font-family='Arial,sans-serif' font-size='34' font-weight='bold' fill='#0b4d33'>MR. TWELVE</text>"
+           "<rect x='42' y='60' width='180' height='4' fill='#c9a227'/>"
+           "<text x='132' y='86' text-anchor='middle' font-family='Arial,sans-serif' font-size='15' letter-spacing='3' fill='#0b4d33'>HOME APPLIANCES</text></svg>")
+    return HttpResponse(svg, content_type="image/svg+xml")
+
+
+# ---------- helpers ----------
+def _date(value):
+    try: return date.fromisoformat(value or "")
+    except ValueError: return None
+
+
+def _page(request, items):
+    """One page of a list + the current filters, so page links keep them."""
+    page = Paginator(items, PER_PAGE).get_page(request.GET.get("page"))
+    keep = request.GET.copy(); keep.pop("page", None)
+    return {"page": page, "keep": keep.urlencode()}
+
+
+def _csv(name, head, rows):
+    """Download for Excel. A leading = + - @ is quoted so a typed name can never run as a formula."""
+    r = HttpResponse("\ufeff", content_type="text/csv; charset=utf-8")
+    r["Content-Disposition"] = f'attachment; filename="{name}-{timezone.localdate()}.csv"'
+    w = csv.writer(r); w.writerow(head)
+    for row in rows:
+        w.writerow(["'" + c if isinstance(c, str) and c[:1] in ("=", "+", "-", "@", "\t", "\r") else c for c in row])
+    return r
+
+
+def _form(request, form, title, back, **extra):
+    return render(request, "outlet/form.html", {"form": form, "title": title, "back": reverse(back), **extra},
+                  status=422 if form.is_bound and form.errors else 200)
+
+
+def _add(request, form_cls, title, done, back, initial=None):
+    form = form_cls(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        form.save(); messages.success(request, done)
+        return redirect(back)
+    return _form(request, form, title, back)
+
+
+def _cases():
+    return Sale.objects.select_related("customer", "product").prefetch_related("payments")
+
+
+# ---------- public page ----------
+@login_not_required
+def landing(request):
+    return render(request, "outlet/landing.html")
+
+
+@login_not_required
+def shot(request, name):
+    """Landing page pictures. The editor keeps text files only, so they are stored as base64."""
+    if name not in ("home", "case", "phone"): raise Http404
+    data = b64decode((Path(__file__).parent / "shots" / f"{name}.b64").read_text())
+    return HttpResponse(data, content_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---------- home ----------
 def dashboard(request):
     today = timezone.localdate()
     pays = Payment.objects.filter(date=today)
-    cash, bank = services.cash_bank_balance()
-    mp = services.commission_with_carry(today.year, today.month)
-    cards = [
-        ("Aaj collection (cash)", rs(pays.filter(kind=Payment.CASH).aggregate(v=Sum("amount"))["v"] or 0)),
-        ("Aaj online collection", rs(pays.filter(kind=Payment.ONLINE).aggregate(v=Sum("amount"))["v"] or 0)),
-        ("Aaj old recovery + late", rs(pays.filter(kind__in=[Payment.OLD_REC, Payment.LATE]).aggregate(v=Sum("amount"))["v"] or 0)),
-        ("Cash balance", rs(cash)), ("Bank balance", rs(bank)),
-        ("Customers se lena", rs(services.balance_sheet()["receivable"])),
-        ("Is month profit (tareeqa B)", rs(mp["total_profit"])),
-        ("Commission payable", rs(mp["commission_payable"])),
-      ("Dealer payable (udhaar)", rs(services.dealer_payable_total())),
-    ]
-    recent = Payment.objects.select_related("sale__customer").order_by("-date", "-id")[:10]
-    return render(request, "outlet/dashboard.html",
-                  {"cards": cards, "recent": recent, "today": today})
+    sheet = services.balance_sheet()
+    month = services.commission_with_carry(today.year, today.month)
+    due = sorted((s for s in _cases().exclude(sale_type=Sale.CASH) if s.total_outstanding > 0),
+                 key=lambda s: s.total_outstanding, reverse=True)
+    for s in due[:6]:
+        s.paid_percent = max(0, min(100, int(s.total_amount_paid * 100 / s.price))) if s.price else 0
+    return render(request, "outlet/dashboard.html", {
+        "today": today, "cash": rs(sheet["cash"]), "bank": rs(sheet["bank"]),
+        "day": [("Aaj collection (cash)", rs(total(pays.filter(kind=Payment.CASH)))),
+                ("Aaj online collection", rs(total(pays.filter(kind=Payment.ONLINE)))),
+                ("Aaj old recovery + late", rs(total(pays.filter(kind__in=[Payment.OLD_REC, Payment.LATE])))),
+                ("Aaj kharcha", rs(total(Expense.objects.filter(date=today))))],
+        "standing": [("Customers se lena", rs(sheet["receivable"]), "sales"),
+                     ("Dealer payable (udhaar)", rs(sheet["dealer_payable"]), "purchasing"),
+                     ("Is month profit (tareeqa B)", rs(month["total_profit"]), "monthly_closing"),
+                     ("Commission payable", rs(month["commission_payable"]), "monthly_closing")],
+        "due": due[:6], "due_count": len(due),
+        "recent": Payment.objects.select_related("sale__customer").order_by("-date", "-id")[:8]})
 
-def _add(request, form_cls, title):
-    form = form_cls(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        form.save(); return redirect("dashboard")
-    return render(request, "outlet/form.html", {"form": form, "title": title})
 
-@login_required
-def add_sale(request): return _add(request, SaleForm, "Nayi Sale")
-@login_required
-def add_payment(request): return _add(request, PaymentForm, "Collection / Instalment")
-@login_required
-def add_expense(request): return _add(request, ExpenseForm, "Kharcha (salary/rent/maintenance)")
-@login_required
-def add_product(request): return _add(request, ProductForm, "Product / Inventory Item")
-@login_required
-def add_stock(request): return _add(request, StockMovementForm, "Stock Plus / Minus")
-@login_required
-def add_customer(request): return _add(request, CustomerForm, "Customer")
-@login_required
+# ---------- new entries ----------
+def add_sale(request): return _add(request, SaleForm, "Nayi sale", "Sale save ho gayi.", "sales")
+def add_expense(request): return _add(request, ExpenseForm, "Kharcha (salary/rent/maintenance)", "Kharcha save ho gaya.", "ledger")
+def add_product(request): return _add(request, ProductForm, "Product / inventory item", "Product save ho gaya.", "inventory")
+def add_stock(request): return _add(request, StockMovementForm, "Stock plus / minus", "Stock update ho gaya.", "inventory")
+def add_customer(request): return _add(request, CustomerForm, "Naya customer", "Customer save ho gaya.", "customers")
+
+
+def add_payment(request):
+    """?sale=<id> opens the form with that case and its usual instalment filled in."""
+    initial = {}
+    pk = request.GET.get("sale", "")
+    sale = _cases().filter(pk=pk).first() if pk.isascii() and pk.isdigit() and len(pk) < 10 else None
+    if sale:
+        initial = {"sale": sale, "kind": Payment.OLD_REC if sale.sale_type == Sale.OLD else Payment.CASH}
+        usual = sale.instalment_amount_effective
+        if usual and sale.balance_amount > 0:
+            initial["amount"] = min(usual, sale.balance_amount).quantize(Decimal("1"))
+    return _add(request, PaymentForm, "Collection / instalment", "Collection save ho gayi.", "ledger", initial)
+
+
 def settings_view(request):
     form = SettingForm(request.POST or None, instance=services.setting())
     if request.method == "POST" and form.is_valid():
-        form.save(); return redirect("dashboard")
-    return render(request, "outlet/form.html", {"form": form, "title": "Opening Balance / Advance"})
+        form.save(); messages.success(request, "Opening balance save ho gaya.")
+        return redirect("dashboard")
+    return _form(request, form, "Opening balance / advance", "dashboard",
+                 demo=request.user.is_staff and any(q.exists() for _, q in _demo()))
 
-@login_required
+
+# ---------- cases ----------
+SORTS = {"new": ("Nayi pehle", lambda s: -s.pk), "due": ("Zyada baqaya pehle", lambda s: -s.total_outstanding),
+         "name": ("Naam (A-Z)", lambda s: s.display_name.lower())}
+
+
 def sales_list(request):
     """Case register: all 18 columns; blank shows '—', blank name 'Bina naam case'."""
     q = (request.GET.get("q") or "").strip()
-    sales = Sale.objects.select_related("customer", "product").order_by("-id")
+    kind, status, sort = (request.GET.get(k) or "" for k in ("type", "status", "sort"))
+    sales = _cases()
     if q:
         sales = sales.filter(
             Q(customer_name__icontains=q) | Q(address__icontains=q)
@@ -71,266 +223,275 @@ def sales_list(request):
             | Q(customer__name__icontains=q) | Q(customer__address__icontains=q)
             | Q(customer__phone__icontains=q) | Q(customer__id_card_number__icontains=q)
             | Q(product__name__icontains=q))
-    cases = [{"sale": s, "row": s.register_row()} for s in sales]
-    return render(request, "outlet/cases.html", {"title": "Sales / Cases (Register)",
-        "head": REGISTER_HEADS, "cases": cases, "q": q})
+    if kind in dict(Sale.TYPE): sales = sales.filter(sale_type=kind)
+    sales = list(sales)
+    # A cash sale is paid in full the day it is made.
+    if status == "due": sales = [s for s in sales if s.sale_type != Sale.CASH and s.total_outstanding > 0]
+    if status == "clear": sales = [s for s in sales if s.sale_type == Sale.CASH or s.total_outstanding <= 0]
+    sales.sort(key=SORTS.get(sort, SORTS["new"])[1])
+    if request.GET.get("export"):
+        return _csv("cases", REGISTER_HEADS, (s.register_row() for s in sales))
+    ctx = _page(request, sales)
+    ctx["cases"] = [{"sale": s, "row": list(zip(REGISTER_HEADS, s.register_row()))} for s in ctx["page"]]
+    return render(request, "outlet/cases.html", {**ctx, "head": REGISTER_HEADS, "q": q, "type": kind,
+        "status": status, "sort": sort, "types": Sale.TYPE, "sorts": [(k, v[0]) for k, v in SORTS.items()]})
 
-@login_required
+
 def sale_detail(request, pk):
-    sale = get_object_or_404(Sale.objects.select_related("customer", "product"), pk=pk)
-    rows = list(zip(REGISTER_HEADS, sale.register_row()))
-    return render(request, "outlet/case_detail.html",
-                  {"sale": sale, "rows": rows, "title": sale.display_name})
+    sale = get_object_or_404(_cases(), pk=pk)
+    return render(request, "outlet/case_detail.html", {
+        "sale": sale, "rows": list(zip(REGISTER_HEADS, sale.register_row())),
+        "payments": sorted(sale.payments.all(), key=lambda p: (p.date, p.pk), reverse=True),
+        "is_cash": sale.sale_type == Sale.CASH,
+        "facts": [("Item price", rs(sale.price)), ("Total amount paid", rs(sale.total_amount_paid)),
+                  ("Total outstanding", rs(sale.total_outstanding))]})
 
-@login_required
+
 def sale_edit(request, pk):
     """Fill details later, or blank them again: every column stays optional."""
     sale = get_object_or_404(Sale, pk=pk)
     form = SaleForm(request.POST or None, instance=sale)
     if request.method == "POST" and form.is_valid():
-        form.save(); return redirect("sale_detail", pk=sale.pk)
-    return render(request, "outlet/form.html",
-                  {"form": form, "title": f"Case Edit - {sale.display_name}"})
+        form.save(); messages.success(request, "Case update ho gaya.")
+        return redirect("sale_detail", pk=sale.pk)
+    return _form(request, form, "Case edit", "sales", kind="sale", pk=pk)
 
-@login_required
+
+# ---------- edit / delete ----------
+RECORDS = {"payment": (Payment, PaymentForm, "Collection", "ledger"),
+           "expense": (Expense, ExpenseForm, "Kharcha", "ledger"),
+           "customer": (Customer, CustomerForm, "Customer", "customers"),
+           "product": (Product, ProductForm, "Product", "inventory"),
+           "sale": (Sale, SaleForm, "Case", "sales")}
+
+
+def _record(kind, pk):
+    if kind not in RECORDS: raise Http404
+    model, form_cls, label, back = RECORDS[kind]
+    return get_object_or_404(model, pk=pk), form_cls, label, back
+
+
+def record_edit(request, kind, pk):
+    obj, form_cls, label, back = _record(kind, pk)
+    form = form_cls(request.POST or None, instance=obj)
+    if request.method == "POST" and form.is_valid():
+        form.save(); messages.success(request, f"{label} update ho gaya.")
+        return redirect(back)
+    return _form(request, form, f"{label} edit", back, kind=kind, pk=pk)
+
+
+def record_delete(request, kind, pk):
+    """Owner only (staff flag), and always through a page that says what goes with it."""
+    if not request.user.is_staff: raise PermissionDenied
+    obj, _, label, back = _record(kind, pk)
+    note, blocked = "", False
+    if kind == "sale":
+        note = f"Is case ki {obj.payments.count()} collections bhi delete hongi."
+    elif kind == "customer":
+        note = "Is customer ke cases register mein rahenge."
+    elif kind == "product" and (obj.purchases.exists() or obj.movements.exists()):
+        blocked = True
+        note = "Is product ki purchasing ya stock entries maujood hain, is liye delete nahi ho sakta. Stock 0 kar dein."
+    if request.method == "POST" and not blocked:
+        obj.delete(); messages.success(request, f"{label} delete ho gaya.")
+        return redirect(back)
+    return render(request, "outlet/confirm.html", {"title": f"{label} delete karein?", "what": str(obj),
+        "note": note, "blocked": blocked, "back": reverse(back), "button": "Haan, delete karein"})
+
+
+# ---------- demo data ----------
+def _demo():
+    """Only rows the old demo code made. Demo products with real entries on them are kept."""
+    return [("cases", Sale.objects.filter(customer_name__startswith="Demo Customer")),
+            ("kharchay", Expense.objects.filter(title__startswith="Demo Sample")),
+            ("customers", Customer.objects.filter(name__startswith="Demo Customer")),
+            ("products", Product.objects.filter(sku__startswith="DEMO-SAMPLE", purchases=None, movements=None))]
+
+
+def clear_demo(request):
+    if not request.user.is_staff: raise PermissionDenied
+    if request.method == "POST":
+        with transaction.atomic():
+            for _, rows in _demo(): rows.delete()
+        messages.success(request, "Demo data delete ho gaya. Ab opening balance check karein.")
+        return redirect("settings")
+    return render(request, "outlet/confirm.html", {"title": "Demo data delete karein?",
+        "what": ", ".join(f"{rows.count()} {name}" for name, rows in _demo()),
+        "note": "Demo cases par likhi gayi collections bhi delete hongi. Aap ki apni entries rahengi.",
+        "back": reverse("settings"), "button": "Haan, demo data delete karein"})
+
+
+# ---------- lists ----------
+def customers(request):
+    q = (request.GET.get("q") or "").strip()
+    rows = Customer.objects.annotate(case_count=Count("sales")).order_by("name", "id")
+    if q: rows = rows.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(address__icontains=q) | Q(id_card_number__icontains=q))
+    ctx = _page(request, rows)
+    ctx["rows"] = [{"cells": [("Name", str(c)), ("Contact number", c.phone or "—"), ("ID card number", c.id_card_number or "—"),
+                              ("Address", c.address or "—"), ("Cases", c.case_count)], "kind": "customer", "pk": c.pk} for c in ctx["page"]]
+    return render(request, "outlet/table.html", {**ctx, "title": "Customers", "q": q, "search": "Name, contact, ID card ya address",
+        "head": ["Name", "Contact number", "ID card number", "Address", "Cases"], "num": ["Cases"],
+        "action": ("add_customer", "Naya customer")})
+
+
 def inventory(request):
-    rows = [[p.name, p.sku, p.stock_qty, rs(p.cost_price), rs(p.stock_value)]
-            for p in Product.objects.order_by("name")]
-    return render(request, "outlet/table.html", {"title": "Inventory",
-        "head": ["Item", "SKU", "Qty", "Cost", "Stock Value"], "rows": rows})
+    q = (request.GET.get("q") or "").strip()
+    rows = Product.objects.order_by("name", "id")
+    if q: rows = rows.filter(Q(name__icontains=q) | Q(sku__icontains=q))
+    value = sum((p.stock_value for p in rows), Decimal(0))
+    ctx = _page(request, rows)
+    ctx["rows"] = [{"cells": [("Item", p.name), ("SKU", p.sku or "—"), ("Qty", p.stock_qty), ("Cost", rs(p.cost_price)),
+                              ("Sale price", rs(p.sale_price)), ("Stock value", rs(p.stock_value))],
+                    "kind": "product", "pk": p.pk} for p in ctx["page"]]
+    return render(request, "outlet/table.html", {**ctx, "title": "Inventory", "q": q, "search": "Item ya SKU",
+        "head": ["Item", "SKU", "Qty", "Cost", "Sale price", "Stock value"], "num": ["Qty", "Cost", "Sale price", "Stock value"],
+        "facts": [("Total stock value", rs(value))], "action": ("add_product", "Naya product")})
 
-@login_required
-def ledger(request):
+
+def _ledger_rows():
+    """Everything that moves the cash or bank balance (same rules as services.cash_bank_balance)."""
     rows = []
-    for p in Payment.objects.select_related("sale__customer").order_by("-date", "-id"):
-        rows.append([p.date, "Collection", p.sale.display_name, p.get_kind_display(), rs(p.amount)])
-    for e in Expense.objects.order_by("-date", "-id"):
-        rows.append([e.date, "Expense", e.title, e.get_kind_display(), "-" + rs(e.amount)])
-    rows.sort(key=lambda r: r[0], reverse=True)
-    return render(request, "outlet/table.html", {"title": "Har Transaction (Ledger)",
-        "head": ["Date", "Type", "Name", "Detail", "Amount"], "rows": rows})
+    for p in Payment.objects.select_related("sale__customer"):
+        rows.append((p.date, "Collection", p.sale.display_name, p.get_kind_display(), p.amount, "payment", p.pk))
+    for s in Sale.objects.select_related("customer"):
+        if s.down_payment: rows.append((s.date, "Advance", s.display_name, "Advance / down payment", s.down_payment, "sale", s.pk))
+        if s.sale_type == Sale.CASH and s.total_price:
+            rows.append((s.date, "Cash sale", s.display_name, s.item_description or "Cash sale", s.total_price, "sale", s.pk))
+    for e in Expense.objects.all():
+        rows.append((e.date, "Expense", e.title, f"{e.get_kind_display()} ({e.get_paid_from_display()})", -e.amount, "expense", e.pk))
+    for p in Purchase.objects.select_related("product").filter(paid_amount__gt=0):
+        rows.append((p.date, "Purchase", p.dealer_name, f"{p.product.name} ({p.get_paid_from_display()})", -p.paid_amount, "", p.pk))
+    rows.sort(key=lambda r: (r[0] or date.min, r[6]), reverse=True)
+    return rows
 
-def _day(request):
-    try: return date.fromisoformat(request.GET["date"])
-    except Exception: return timezone.localdate()
 
-@login_required
+LEDGER_TYPES = ["Collection", "Advance", "Cash sale", "Expense", "Purchase"]
+
+
+def ledger(request):
+    q = (request.GET.get("q") or "").strip()
+    kind, start, end = request.GET.get("type") or "", _date(request.GET.get("from")), _date(request.GET.get("to"))
+    rows = [r for r in _ledger_rows()
+            if (not q or q.lower() in f"{r[2]} {r[3]}".lower()) and (kind not in LEDGER_TYPES or r[1] == kind)
+            and (not start or (r[0] and r[0] >= start)) and (not end or (r[0] and r[0] <= end))]
+    if request.GET.get("export"):
+        return _csv("ledger", ["Date", "Type", "Name", "Detail", "Amount"], ([r[0] or "", *r[1:5]] for r in rows))
+    came = sum((r[4] for r in rows if r[4] > 0), Decimal(0))
+    went = -sum((r[4] for r in rows if r[4] < 0), Decimal(0))
+    ctx = _page(request, rows)
+    ctx["rows"] = [{"cells": [("Name", r[2]), ("Date", r[0] or "—"), ("Type", r[1]), ("Detail", r[3]), ("Amount", rs(r[4]))],
+                    "kind": r[5], "pk": r[6]} for r in ctx["page"]]
+    return render(request, "outlet/table.html", {**ctx, "title": "Har transaction (ledger)", "q": q, "search": "Name ya detail",
+        "head": ["Name", "Date", "Type", "Detail", "Amount"], "num": ["Amount"], "types": LEDGER_TYPES, "type": kind,
+        "dates": True, "start": start, "end": end, "export": True,
+        "facts": [("Aaya", rs(came)), ("Gaya", rs(went)), ("Farq", rs(came - went))],
+        "action": ("add_payment", "Nayi collection")})
+
+
+# ---------- closings ----------
+def _report(request, title, rows, text=None, **extra):
+    rows = [(r[0], r[1].replace("\u00a0", " "), *r[2:]) for r in rows]
+    report = text or title + "\n" + "\n".join(f"{r[0]}: {r[1]}" for r in rows)
+    return render(request, "outlet/report.html", {
+        "title": title, "rows": [(r[0], r[1], len(r) > 2) for r in rows], "report": report.replace("\u00a0", " "),
+        "share": "https://wa.me/?text=" + quote(report.replace("\u00a0", " ")), **extra})
+
+
 def daily_closing(request):
-    d = _day(request); pays = Payment.objects.filter(date=d)
-    def total(qs): return qs.aggregate(v=Sum("amount"))["v"] or 0
+    d = _date(request.GET.get("date")) or timezone.localdate()
+    pays = Payment.objects.filter(date=d)
     cash, bank = services.cash_bank_balance()
-    rows = [["Cash instalments", rs(total(pays.filter(kind=Payment.CASH)))],
-            ["Online collection", rs(total(pays.filter(kind=Payment.ONLINE)))],
-            ["Old recovery", rs(total(pays.filter(kind=Payment.OLD_REC)))],
-            ["Late charges", rs(total(pays.filter(kind=Payment.LATE)))],
-            ["Nayi sales (total price)", rs(Sale.objects.filter(date=d).aggregate(v=Sum("total_price"))["v"] or 0)],
-            ["Kharchay", rs(total(Expense.objects.filter(date=d)))],
-            ["Cash balance (abhi)", rs(cash)], ["Bank balance (abhi)", rs(bank)]]
-    report = (f"Mr. Twelve - Daily Report {d}\n" +
-              "\n".join(f"{a}: {b}" for a, b in rows))
-    return render(request, "outlet/report.html", {"title": f"Daily Closing - {d}",
-        "rows": rows, "report": report, "date_value": d.isoformat()})
+    rows = [("Cash instalments", rs(total(pays.filter(kind=Payment.CASH)))),
+            ("Online collection", rs(total(pays.filter(kind=Payment.ONLINE)))),
+            ("Old recovery", rs(total(pays.filter(kind=Payment.OLD_REC)))),
+            ("Late charges", rs(total(pays.filter(kind=Payment.LATE)))),
+            ("Nayi sales (total price)", rs(total(Sale.objects.filter(date=d), "total_price"))),
+            ("Kharchay", rs(total(Expense.objects.filter(date=d)))),
+            ("Cash balance (abhi)", rs(cash), True), ("Bank balance (abhi)", rs(bank), True)]
+    text = f"Mr. Twelve - Daily Report {d}\n" + "\n".join(f"{r[0]}: {r[1]}" for r in rows)
+    return _report(request, "Daily closing", rows, text, day=d)
 
-@login_required
+
 def monthly_closing(request):
-    today = timezone.localdate()
-    y = int(request.GET.get("year", today.year)); m = int(request.GET.get("month", today.month))
+    first = _date((request.GET.get("month") or "") + "-01")
+    if not first:  # older links: ?year=2026&month=12
+        try: first = date(int(request.GET["year"]), int(request.GET["month"]), 1)
+        except (KeyError, ValueError, OverflowError): first = timezone.localdate().replace(day=1)
+    y, m = first.year, first.month
     r = services.commission_with_carry(y, m)
-    rows = [["Naye cases profit", rs(r["new_profit"])], ["Purane recovery profit", rs(r["old_profit"])],
-            ["Late charges profit", rs(r["late_profit"])], ["Cash sale profit", rs(r["cash_profit"])],
-            ["Kul monthly profit", rs(r["gross"])], ["Minus salaries", "-" + rs(r["salaries"])],
-            ["Minus expenses/rent/maintenance", "-" + rs(r["other_expenses"])],
-            ["Total profit (tareeqa B)", rs(r["total_profit"])], ["50% share", rs(r["half"])],
-            ["Minus advance", "-" + rs(r["advance"])], ["Pichla minus carry", rs(r["carry_in"])],
-            ["Commission payable", rs(r["commission_payable"])],
-            ["Rates record (50/25/50)", rs(r["rates_record"])]]
-    return render(request, "outlet/report.html", {"title": f"Monthly Closing - {m}/{y}",
-        "rows": rows, "report": "\n".join(f"{a}: {b}" for a, b in rows)})
+    def minus(v): return rs(-v)
+    rows = [("Naye cases profit", rs(r["new_profit"])), ("Purane recovery profit", rs(r["old_profit"])),
+            ("Late charges profit", rs(r["late_profit"])), ("Cash sale profit", rs(r["cash_profit"])),
+            ("Kul monthly profit", rs(r["gross"]), True), ("Minus salaries", minus(r["salaries"])),
+            ("Minus expenses/rent/maintenance", minus(r["other_expenses"])),
+            ("Total profit (tareeqa B)", rs(r["total_profit"]), True), ("50% share", rs(r["half"])),
+            ("Minus advance", minus(r["advance"])), ("Pichla minus carry", rs(r["carry_in"])),
+            ("Commission payable", rs(r["commission_payable"]), True),
+            ("Rates record (50/25/50)", rs(r["rates_record"]))]
+    text = f"Mr. Twelve - Monthly Closing {m}/{y}\n" + "\n".join(f"{x[0]}: {x[1]}" for x in rows)
+    return _report(request, "Monthly profit", rows, text, month=f"{y:04d}-{m:02d}")
 
-@login_required
+
 def balance_sheet(request):
     b = services.balance_sheet()
-    rows = [["Cash", rs(b["cash"])], ["Bank / online", rs(b["bank"])], ["Dealer ko dena (payable / udhaar)", rs(b["dealer_payable"])],
-            ["Customers se lena (receivable)", rs(b["receivable"])],
-            ["Inventory value", rs(b["inventory"])], ["Total assets", rs(b["total_assets"])]]
-    return render(request, "outlet/report.html", {"title": "Balance Sheet", "rows": rows,
-        "report": "\n".join(f"{a}: {b}" for a, b in rows)})
+    return _report(request, "Balance sheet", [
+        ("Cash", rs(b["cash"])), ("Bank / online", rs(b["bank"])),
+        ("Customers se lena (receivable)", rs(b["receivable"])), ("Inventory value", rs(b["inventory"])),
+        ("Total assets", rs(b["total_assets"]), True), ("Dealer ko dena (payable / udhaar)", rs(b["dealer_payable"]))])
 
 
-
-
-# Demo mode: serve the existing logo under any URL prefix, and seed
-# clearly-labelled fictional sample data only when the database is empty.
-def logo_view(request):
-    from pathlib import Path
-    from django.http import FileResponse, Http404
-    p = Path(__file__).resolve().parent / 'static' / 'outlet' / 'logo.png'
-    if not p.exists():
-        raise Http404
-    return FileResponse(p.open('rb'), content_type='image/png')
-
-
-def _seed_demo():
-    from datetime import timedelta
-    if Sale.objects.exists() or Product.objects.exists():
-        return
-    try:
-        from .models import Setting
-        s, _ = Setting.objects.get_or_create(pk=1)
-        if not s.opening_cash and not s.opening_bank:
-            s.opening_cash = 75000
-            s.opening_bank = 150000
-            s.save()
-    except Exception:
-        pass
-    today = timezone.localdate()
-    first = today.replace(day=1)
-    p1 = Product.objects.create(name='Demo Sample - Dawlance Refrigerator (Sample)', sku='DEMO-SAMPLE-1', cost_price=118000, sale_price=138000, stock_qty=4, note='Demo Sample inventory')
-    p2 = Product.objects.create(name='Demo Sample - Haier Split AC 1.5 Ton (Sample)', sku='DEMO-SAMPLE-2', cost_price=165000, sale_price=189000, stock_qty=3, note='Demo Sample inventory')
-    p3 = Product.objects.create(name='Demo Sample - Samsung Washing Machine (Sample)', sku='DEMO-SAMPLE-3', cost_price=82000, sale_price=96000, stock_qty=5, note='Demo Sample inventory')
-    p4 = Product.objects.create(name='Demo Sample - TCL LED TV 43 inch (Sample)', sku='DEMO-SAMPLE-4', cost_price=68000, sale_price=79000, stock_qty=1, note='Demo Sample inventory')
-    c1 = Customer.objects.create(name='Demo Customer - Ahmed Sample', phone='0300-0000001', address='Demo Sample Address, Karachi', id_card_number='00000-0000000-1')
-    c2 = Customer.objects.create(name='Demo Customer - Fatima Sample', phone='0300-0000002', address='Demo Sample Address, Karachi', id_card_number='00000-0000000-2')
-    c3 = Customer.objects.create(name='Demo Customer - Ali Sample', phone='0300-0000003', address='Demo Sample Address, Karachi', id_card_number='00000-0000000-3')
-    c4 = Customer.objects.create(name='Demo Customer - Hassan Sample', phone='0300-0000004', address='Demo Sample Address, Karachi', id_card_number='00000-0000000-4')
-    s1 = Sale.objects.create(customer=c1, customer_name=c1.name, address=c1.address, contact_number=c1.phone, id_card_number=c1.id_card_number, product=p1, item_description=p1.name, item_model='Demo Sample', no_of_items=1, date=today - timedelta(days=35), cost_price=118000, total_price=138000, down_payment=30000, instalments_total=12, instalment_amount=9000, sale_type='instalment', remarks='Demo Sample case')
-    Payment.objects.create(sale=s1, date=today - timedelta(days=35), amount=30000, kind='cash', note='Demo Sample down payment')
-    Payment.objects.create(sale=s1, date=today, amount=9000, kind='cash', note='Demo Sample collection')
-    s2 = Sale.objects.create(customer=c2, customer_name=c2.name, address=c2.address, contact_number=c2.phone, id_card_number=c2.id_card_number, product=p2, item_description=p2.name, item_model='Demo Sample', no_of_items=1, date=first, cost_price=165000, total_price=189000, down_payment=50000, instalments_total=12, instalment_amount=11583, sale_type='instalment', remarks='Demo Sample case')
-    Payment.objects.create(sale=s2, date=first, amount=50000, kind='online', note='Demo Sample down payment')
-    Payment.objects.create(sale=s2, date=today, amount=11583, kind='online', note='Demo Sample collection')
-    s3 = Sale.objects.create(customer=c3, customer_name=c3.name, address=c3.address, contact_number=c3.phone, id_card_number=c3.id_card_number, product=p3, item_description=p3.name, item_model='Demo Sample', no_of_items=1, date=today - timedelta(days=180), cost_price=82000, total_price=96000, down_payment=20000, instalments_total=12, instalment_amount=6333, sale_type='old_default', remarks='Demo Sample old recovery case')
-    Payment.objects.create(sale=s3, date=today, amount=6333, kind='old_recovery', note='Demo Sample old recovery collection')
-    Sale.objects.create(customer=c4, customer_name=c4.name, address=c4.address, contact_number=c4.phone, id_card_number=c4.id_card_number, product=p4, item_description=p4.name, item_model='Demo Sample', no_of_items=1, date=today, cost_price=68000, total_price=79000, down_payment=0, instalments_total=0, instalment_amount=0, sale_type='cash', remarks='Demo Sample cash sale')
-    Expense.objects.create(date=first, kind='rent', title='Demo Sample - Shop Rent (Sample)', amount=35000, paid_from='bank')
-    Expense.objects.create(date=first, kind='salary', title='Demo Sample - Staff Salary (Sample)', amount=45000, paid_from='bank')
-    Expense.objects.create(date=today, kind='utilities', title='Demo Sample - Utilities (Sample)', amount=8500, paid_from='cash')
-    Expense.objects.create(date=today, kind='other', title='Demo Sample - Delivery and Fuel (Sample)', amount=6000, paid_from='cash')
-
-
-try:
-    _seed_demo()
-except Exception:
-    pass
-
-
-# Demo logo as inline SVG (logo.png is not present on the live server).
-def logo_view(request):
-    from django.http import HttpResponse
-    svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='264' height='104' viewBox='0 0 264 104'>"
-           "<rect width='264' height='104' rx='14' fill='#ffffff'/>"
-           "<text x='132' y='48' text-anchor='middle' font-family='Arial,sans-serif' font-size='34' font-weight='bold' fill='#0b4d33'>MR. TWELVE</text>"
-           "<rect x='42' y='60' width='180' height='4' fill='#c9a227'/>"
-           "<text x='132' y='86' text-anchor='middle' font-family='Arial,sans-serif' font-size='15' letter-spacing='3' fill='#0b4d33'>HOME APPLIANCES</text></svg>")
-    return HttpResponse(svg, content_type='image/svg+xml')
-
-
-def _seed_demo_v2():
-    from datetime import timedelta
-    if Sale.objects.exists():
-        return
-    today = timezone.localdate()
-    first = today.replace(day=1)
-    p1, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-1', defaults={'name': 'Demo Sample - Dawlance Refrigerator (Sample)', 'cost_price': 118000, 'sale_price': 138000, 'stock_qty': 4})
-    p2, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-2', defaults={'name': 'Demo Sample - Haier Split AC 1.5 Ton (Sample)', 'cost_price': 165000, 'sale_price': 189000, 'stock_qty': 3})
-    p3, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-3', defaults={'name': 'Demo Sample - Samsung Washing Machine (Sample)', 'cost_price': 82000, 'sale_price': 96000, 'stock_qty': 5})
-    p4, _ = Product.objects.get_or_create(sku='DEMO-SAMPLE-4', defaults={'name': 'Demo Sample - TCL LED TV 43 inch (Sample)', 'cost_price': 68000, 'sale_price': 79000, 'stock_qty': 1})
-    c1, _ = Customer.objects.get_or_create(name='Demo Customer - Ahmed Sample', defaults={'phone': '0300-0000001', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-1'})
-    c2, _ = Customer.objects.get_or_create(name='Demo Customer - Fatima Sample', defaults={'phone': '0300-0000002', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-2'})
-    c3, _ = Customer.objects.get_or_create(name='Demo Customer - Ali Sample', defaults={'phone': '0300-0000003', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-3'})
-    c4, _ = Customer.objects.get_or_create(name='Demo Customer - Hassan Sample', defaults={'phone': '0300-0000004', 'address': 'Demo Sample Address, Karachi', 'id_card_number': '00000-0000000-4'})
-    s1 = Sale.objects.create(customer=c1, customer_name=c1.name, address=c1.address, contact_number=c1.phone, id_card_number=c1.id_card_number, product=p1, item_description=p1.name, item_model='Demo Sample', no_of_items=1, date=today - timedelta(days=35), cost_price=118000, total_price=138000, down_payment=30000, instalments_total=12, instalment_amount=9000, sale_type='instalment', remarks='Demo Sample case')
-    Payment.objects.create(sale=s1, date=today - timedelta(days=35), amount=30000, kind='cash', note='Demo Sample down payment')
-    Payment.objects.create(sale=s1, date=today, amount=9000, kind='cash', note='Demo Sample collection')
-    s2 = Sale.objects.create(customer=c2, customer_name=c2.name, address=c2.address, contact_number=c2.phone, id_card_number=c2.id_card_number, product=p2, item_description=p2.name, item_model='Demo Sample', no_of_items=1, date=first, cost_price=165000, total_price=189000, down_payment=50000, instalments_total=12, instalment_amount=11583, sale_type='instalment', remarks='Demo Sample case')
-    Payment.objects.create(sale=s2, date=first, amount=50000, kind='online', note='Demo Sample down payment')
-    Payment.objects.create(sale=s2, date=today, amount=11583, kind='online', note='Demo Sample collection')
-    s3 = Sale.objects.create(customer=c3, customer_name=c3.name, address=c3.address, contact_number=c3.phone, id_card_number=c3.id_card_number, product=p3, item_description=p3.name, item_model='Demo Sample', no_of_items=1, date=today - timedelta(days=180), cost_price=82000, total_price=96000, down_payment=20000, instalments_total=12, instalment_amount=6333, sale_type='old_default', remarks='Demo Sample old recovery case')
-    Payment.objects.create(sale=s3, date=today, amount=6333, kind='old_recovery', note='Demo Sample old recovery collection')
-    Sale.objects.create(customer=c4, customer_name=c4.name, address=c4.address, contact_number=c4.phone, id_card_number=c4.id_card_number, product=p4, item_description=p4.name, item_model='Demo Sample', no_of_items=1, date=today, cost_price=68000, total_price=79000, down_payment=0, instalments_total=0, instalment_amount=0, sale_type='cash', remarks='Demo Sample cash sale')
-    if not Expense.objects.exists():
-        Expense.objects.create(date=first, kind='rent', title='Demo Sample - Shop Rent (Sample)', amount=35000, paid_from='bank')
-        Expense.objects.create(date=first, kind='salary', title='Demo Sample - Staff Salary (Sample)', amount=45000, paid_from='bank')
-        Expense.objects.create(date=today, kind='utilities', title='Demo Sample - Utilities (Sample)', amount=8500, paid_from='cash')
-        Expense.objects.create(date=today, kind='other', title='Demo Sample - Delivery and Fuel (Sample)', amount=6000, paid_from='cash')
-
-
-try:
-    _seed_demo_v2()
-except Exception:
-    pass
-
-
-
-@login_required
+# ---------- purchasing ----------
 def purchasing(request):
-    purchases = Purchase.objects.select_related("product").order_by("-date", "-id")
-    rows = [[p.date, p.dealer_name, p.product.name, p.quantity, rs(p.dealer_price), rs(p.transport_labor), rs(p.total_cost), rs(p.unit_cost), rs(p.paid_amount), rs(p.payable_amount)] for p in purchases]
-    title = "Purchasing - Dealer payable (udhaar): " + rs(services.dealer_payable_total())
-    head = ["Date", "Dealer", "Item", "Qty", "Dealer price/item", "Transportation-in/labor", "Total item cost", "Cost/item", "Paid", "Dealer payable"]
-    return render(request, "outlet/table.html", {"title": title, "head": head, "rows": rows})
+    q = (request.GET.get("q") or "").strip()
+    rows = Purchase.objects.select_related("product").order_by("-date", "-id")
+    if q: rows = rows.filter(Q(dealer_name__icontains=q) | Q(product__name__icontains=q))
+    ctx = _page(request, rows)
+    ctx["rows"] = [{"cells": [("Dealer", p.dealer_name), ("Date", p.date), ("Item", p.product.name), ("Qty", p.quantity),
+                              ("Dealer price/item", rs(p.dealer_price)), ("Transport/labor", rs(p.transport_labor)),
+                              ("Total item cost", rs(p.total_cost)), ("Cost/item", rs(p.unit_cost)), ("Paid", rs(p.paid_amount)),
+                              ("Dealer payable", rs(p.payable_amount))], "pay": p.pk if p.payable_amount else None} for p in ctx["page"]]
+    return render(request, "outlet/table.html", {**ctx, "title": "Purchasing", "q": q, "search": "Dealer ya item",
+        "head": ["Dealer", "Date", "Item", "Qty", "Dealer price/item", "Transport/labor", "Total item cost", "Cost/item", "Paid", "Dealer payable"],
+        "num": ["Qty", "Dealer price/item", "Transport/labor", "Total item cost", "Cost/item", "Paid", "Dealer payable"],
+        "facts": [("Dealer payable (udhaar)", rs(services.dealer_payable_total()))], "action": ("purchase_add", "Nayi purchase")})
 
 
-@login_required
 def purchase_add(request):
-    if request.method == "POST":
-        form = PurchaseForm(request.POST)
-        if form.is_valid():
-            d = form.cleaned_data
-            total_cost = d["dealer_price"] * d["quantity"] + d["transport_labor"]
-            unit_cost = (total_cost / d["quantity"]).quantize(Decimal("0.01"))
-            with transaction.atomic():
-                product = d["product"]
-                if product is None:
-                    product = Product.objects.create(name=d["new_product_name"].strip(), cost_price=unit_cost, sale_price=d["sale_price"] or unit_cost, stock_qty=0)
-                else:
-                    old_qty = product.stock_qty or 0
-                    new_qty = old_qty + d["quantity"]
-                    product.cost_price = ((product.cost_price * old_qty + total_cost) / new_qty).quantize(Decimal("0.01"))
-                    if d["sale_price"]:
-                        product.sale_price = d["sale_price"]
-                    product.save()
-                purchase = Purchase.objects.create(date=d["date"], dealer_name=d["dealer_name"], product=product, quantity=d["quantity"], dealer_price=d["dealer_price"], transport_labor=d["transport_labor"], paid_amount=d["paid_amount"], paid_from=d["paid_from"], note=d["note"])
-                StockMovement.objects.create(product=product, date=d["date"], qty_change=d["quantity"], note="Purchase from " + d["dealer_name"])
-            messages.success(request, "Purchase save ho gaya: total item cost " + rs(purchase.total_cost) + ", paid " + rs(purchase.paid_amount) + " balance se minus, dealer payable (udhaar) " + rs(purchase.payable_amount) + ".")
+    form = PurchaseForm(request.POST or None, initial={"date": timezone.localdate()})
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        total_cost = d["dealer_price"] * d["quantity"] + d["transport_labor"]
+        unit_cost = (total_cost / d["quantity"]).quantize(Decimal("0.01"))
+        with transaction.atomic():
+            product = d["product"]
+            if product is None:
+                product = Product.objects.create(name=d["new_product_name"].strip(), cost_price=unit_cost,
+                                                 sale_price=d["sale_price"] or unit_cost, stock_qty=0)
+            else:
+                # Stock below zero must not bend the average cost (or divide by zero).
+                product = Product.objects.select_for_update().get(pk=product.pk)
+                old_qty = max(product.stock_qty or 0, 0)
+                product.cost_price = ((product.cost_price * old_qty + total_cost) / (old_qty + d["quantity"])).quantize(Decimal("0.01"))
+                if d["sale_price"]: product.sale_price = d["sale_price"]
+                product.save()
+            purchase = Purchase.objects.create(product=product, **{k: d[k] for k in (
+                "date", "dealer_name", "quantity", "dealer_price", "transport_labor", "paid_amount", "paid_from", "note")})
+            StockMovement.objects.create(product=product, date=d["date"], qty_change=d["quantity"],
+                                         note=("Purchase from " + d["dealer_name"])[:200])
+        messages.success(request, f"Purchase save ho gaya: total item cost {rs(purchase.total_cost)}, paid {rs(purchase.paid_amount)} "
+                                  f"balance se minus, dealer payable (udhaar) {rs(purchase.payable_amount)}.")
+        return redirect("purchasing")
+    return _form(request, form, "Purchasing: dealer se khareed", "purchasing")
+
+
+def purchase_pay(request, pk):
+    with transaction.atomic():
+        purchase = get_object_or_404(Purchase.objects.select_for_update(), pk=pk)
+        form = DealerPaymentForm(request.POST or None, purchase=purchase, initial={"amount": purchase.payable_amount})
+        if request.method == "POST" and form.is_valid():
+            purchase.paid_amount += form.cleaned_data["amount"]
+            purchase.save(update_fields=["paid_amount"])
+            messages.success(request, f"Dealer ko {rs(form.cleaned_data['amount'])} ki payment save ho gayi.")
             return redirect("purchasing")
-    else:
-        form = PurchaseForm(initial={"date": timezone.localdate()})
-    return render(request, "outlet/form.html", {"title": "Purchasing - Dealer se khareed", "form": form})
-
-
-
-def _ensure_purchase_table():
-    # Nayi Purchase table agar migration se na bani ho to yahin bana lo,
-    # taake pehle se saved data ko koi faraq na pare.
-    try:
-        if Purchase._meta.db_table not in connection.introspection.table_names():
-            with connection.schema_editor() as schema_editor:
-                schema_editor.create_model(Purchase)
-    except Exception:
-        pass
-
-
-_ensure_purchase_table()
-
-
-def _positive_demo_sample():
-    # Sirf fictional demo sample positive karna hai. Agar koi real (non-demo)
-    # sale pehle se saved hai to ye function kuch bhi nahi badalta.
-    if Sale.objects.exclude(customer_name__startswith="Demo Customer").exists():
-        return
-    today = timezone.localdate()
-    prev_y, prev_m = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
-    for year, month, count in [(prev_y, prev_m, 4), (today.year, today.month, 5)]:
-        marker = "Demo positive sample %04d-%02d" % (year, month)
-        if Sale.objects.filter(remarks__contains=marker).exists():
-            continue
-        for i in range(count):
-            day = min(3 + i * 4, today.day if (year, month) == (today.year, today.month) else 28)
-            Sale.objects.create(customer_name="Demo Customer - Cash Sample", item_description="Demo Sample - Home Appliance", sale_type="cash", date=date(year, month, day), cost_price=65000, total_price=110000, down_payment=0, instalments_total=1, instalment_amount=0, remarks=marker + " - fictional sample")
-
-
-try:
-    _positive_demo_sample()
-except Exception:
-    pass
+    return _form(request, form, "Dealer payment", "purchasing",
+                 intro=f"{purchase.dealer_name}: baqi {rs(purchase.payable_amount)}. Ye amount {purchase.get_paid_from_display().lower()} balance se minus hoga.")
