@@ -22,8 +22,11 @@ def cash_bank_balance():
     pur_cash = Purchase.objects.filter(paid_from="cash").aggregate(v=Sum("paid_amount"))["v"] or ZERO
     pur_bank = Purchase.objects.filter(paid_from="bank").aggregate(v=Sum("paid_amount"))["v"] or ZERO
     cash = s.opening_cash + cash_in + down + cash_sales - exp_cash - pur_cash
+    down_online=Sale.objects.filter(payment_method='online').exclude(sale_type=Sale.CASH).aggregate(v=Sum('down_payment'))['v'] or ZERO
+    online_sales=Sale.objects.filter(sale_type=Sale.CASH,payment_method='online').aggregate(v=Sum('total_price'))['v'] or ZERO
+    #bank=bank+down_online+online_sales
     bank = s.opening_bank + bank_in - exp_bank - pur_bank
-    return cash, bank
+    cash=cash-down_online-online_sales;bank=bank+down_online+online_sales;return   cash,bank
 
 def month_profit(year, month):
     """Tareeqa B: expenses+salaries off FULL monthly profit, then 50%,
@@ -73,7 +76,7 @@ def commission_with_carry(year, month):
 def balance_sheet():
     cash, bank = cash_bank_balance()
     # Receivable = Total Outstanding (Balance Amount + remaining Surcharge).
-    receivable = sum((s.total_outstanding for s in Sale.objects.exclude(sale_type=Sale.CASH).prefetch_related("payments")
+    receivable = sum((s.total_outstanding for s in Sale.objects.exclude(sale_type=Sale.CASH)
                       if s.total_outstanding > 0), ZERO)
     inventory = sum((p.stock_value for p in Product.objects.all()), ZERO)
     return dict(cash=cash, bank=bank, receivable=receivable, inventory=inventory,
@@ -83,3 +86,4 @@ def balance_sheet():
 def dealer_payable_total():
     # Dealer ko total udhaar: har purchase ka (total cost - paid amount).
     return sum((p.payable_amount for p in Purchase.objects.all()), ZERO)
+    

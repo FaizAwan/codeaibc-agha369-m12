@@ -1,15 +1,21 @@
-{% extends "outlet/base.html" %}{% block content %}
-<p class="crumb"><a href="{{ back }}">Wapas</a></p>
-<header class="head"><h1>{{ title }}</h1>{% if intro %}<p class="head__sub">{{ intro }}</p>{% endif %}
-{% if kind and user.is_staff %}<div class="head__act"><a class="btn btn--quiet" href="{% url 'record_delete' kind pk %}">Delete</a></div>{% endif %}</header>
-<form method="post" class="entry" data-entry>{% csrf_token %}
-<div class="entry__fields">
-{% for e in form.non_field_errors %}<p class="note note--bad field--full" role="alert">{{ e }}</p>{% endfor %}
-{% for field in form %}{% if form.sale_type %}{% if field.name == 'customer' %}<h2 class="field--full">Customer</h2>{% elif field.name == 'product' %}<h2 class="field--full">Item</h2>{% elif field.name == 'cost_price' %}<h2 class="field--full">Hisaab</h2>{% endif %}{% endif %}{% include "outlet/_field.html" %}{% endfor %}
-</div>
-<div class="entry__foot">
-{% if form.sale_type or form.dealer_price %}<dl class="calc" data-calc="{% if form.sale_type %}sale{% else %}purchase{% endif %}" aria-live="polite" hidden></dl>{% endif %}
-<button class="btn" type="submit">Save karein</button></div>
-</form>
-{% if demo %}<section class="aside"><h2>Demo data</h2><p>Register mein abhi farzi (demo) cases, customers aur kharchay shamil hain. Asli hisaab shuru karne se pehle inhein hata dein.</p><a class="btn btn--quiet" href="{% url 'clear_demo' %}">Demo data delete karein</a></section>{% endif %}
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save karein</button></form>
+<script>
+(function(){
+var type=document.getElementById('id_sale_type');
+if(!type)return;
+function row(id){var el=document.getElementById(id);return el?el.closest('p'):null;}
+function set(ids,enabled,show){ids.forEach(function(id){var el=document.getElementById(id);if(!el)return;el.disabled=!enabled;var r=row(id);if(r)r.style.display=show?'':'none';});}
+function apply(){
+var v=type.value;
+var instalment=['id_down_payment','id_instalments_total','id_instalment_amount','id_surcharge'];
+var credit=['id_credit_name','id_credit_care_of','id_credit_handed_to'];
+if(v==='cash'){set(instalment,false,false);set(credit,false,false);}
+else if(v==='credit'){set(['id_down_payment'],true,true);set(['id_instalments_total','id_instalment_amount','id_surcharge'],false,false);set(credit,true,true);}
+else{set(instalment,true,true);set(credit,false,false);}
+var pm=document.getElementById('id_payment_method');if(pm)pm.disabled=false;
+}
+type.addEventListener('change',apply);apply();
+})();
+</script>
 {% endblock %}

@@ -62,9 +62,9 @@ class Sale(models.Model):
     filled in (or blanked again) later through Edit. Blank name displays
     as "Bina naam case"; other blank columns display as "—".
     """
-    CASH, INSTALMENT, OLD = "cash", "instalment", "old_default"
+    CASH, INSTALMENT, OLD,CREDIT = "cash", "instalment", "old_default","credit"
     TYPE = [(CASH, "Cash sale"), (INSTALMENT, "Instalment sale (new case)"),
-            (OLD, "Old / default case (pre-Feb-2025)")]
+            (OLD, "Old / default case (pre-Feb-2025)"),(CREDIT,"Credit sale (udhaar)")]
     # Optional links to existing customer/product records (demo data only).
     customer = models.ForeignKey(Customer, on_delete=models.SET_NULL,
                                  null=True, blank=True, related_name="sales")
@@ -81,6 +81,12 @@ class Sale(models.Model):
     date = models.DateField("Date of Purchase", null=True, blank=True,
                             default=timezone.localdate)
     sale_type = models.CharField(max_length=20, choices=TYPE, default=INSTALMENT, blank=True)
+    payment_method=models.CharField("Raqam kis mein aayi? Cash / Online-bank",max_length=10,choices=[("cash","Cash"),("online","Online / Bank")],default="cash",blank=True)
+    quantity=models.PositiveIntegerField("Quantity (stock se kitni gayi)",default=1)
+    credit_name=models.CharField("Credit: kis ke naam par hai",max_length=200,blank=True,default="")
+    credit_care_of=models.CharField("Credit: kis ke care-of (c/o) gayi",max_length=200,blank=True,default="")
+    credit_handed_to=models.CharField("Credit: handover kis ko hui",max_length=200,blank=True,default="")
+    stock_deducted=models.BooleanField(default=False,editable=False)
     # --- Register money columns (all optional; blank = 0 in maths) ---
     cost_price = models.DecimalField("Item cost", max_digits=14, decimal_places=2,
                                      null=True, blank=True)
@@ -167,17 +173,16 @@ class Sale(models.Model):
 
     @property
     def instalment_payments(self):
-        # Python filtering, so a prefetched list costs no extra queries.
-        return [p for p in self.payments.all() if p.kind != Payment.LATE]
+        return self.payments.exclude(kind=Payment.LATE)
 
     @property
     def paid(self):
         """Instalment money received (advance aur late charges ke baghair)."""
-        return sum((p.amount for p in self.instalment_payments), ZERO)
+        return self.instalment_payments.aggregate(s=models.Sum("amount"))["s"] or ZERO
 
     @property
     def total_instalments_paid(self):
-        return len(self.instalment_payments)
+        return self.instalment_payments.count()
 
     @property
     def total_amount_paid(self):
@@ -200,7 +205,8 @@ class Sale(models.Model):
 
     @property
     def late_charges_paid(self):
-        return sum((p.amount for p in self.payments.all() if p.kind == Payment.LATE), ZERO)
+        return self.payments.filter(kind=Payment.LATE).aggregate(
+            s=models.Sum("amount"))["s"] or ZERO
 
     @property
     def surcharge_remaining(self):
@@ -246,7 +252,31 @@ REGISTER_HEADS = ["Name / Address", "Contact Number", "ID Card Number",
                   "Item Instalment Amount", "Total Instalments Paid",
                   "Total Amount Paid", "Balance Instalments", "Balance Amount",
                   "Surcharge", "Total Outstanding", "Remarks"]
+def save(self,*args,**kwargs):
+  old=None
+  if self.pk:
+    old=Sale.objects.filter(pk=self.pk).first()
+  if self.sale_type=='cash':
+    self.down_payment=0;self.instalments_total=0;self.instalment_amount=0;self.credit_name='';self.credit_care_of='';self.credit_handed_to=''
+  if self.sale_type=='credit':
+    self.instalments_total=0;self.instalment_amount=0
+  if self.sale_type=='instalment':
+    self.credit_name='';self.credit_care_of='';self.credit_handed_to=''
+  if not self.payment_method:
+    self.payment_method='cash'
+  qty=int(getattr(self,'no_of_items',0) or getattr(self,'quantity',0) or 1)
+  self.quantity=qty
+  super().save(*args,**kwargs)
+  if self.product_id and not self.stock_deducted:
+    StockMovement.objects.create(product=self.product,date=self.date,qty_change=-qty,note='Sale #'+str(self.pk)+' '+str(self.sale_type))
+    Sale.objects.filter(pk=self.pk).update(stock_deducted=True);self.stock_deducted=True
+  elif old and old.stock_deducted and (old.product_id!=self.product_id or int(old.quantity or old.no_of_items or 1)!=qty):
+    if old.product_id:
+              StockMovement.objects.create(product_id=old.product_id,date=self.date,qty_change=int(old.quantity or old.no_of_items or 1),note='Sale edit reversal #'+str(self.pk))
+    if self.product_id:
+              StockMovement.objects.create(product=self.product,date=self.date,qty_change=-qty,note='Sale edit #'+str(self.pk)+' '+str(self.sale_type))
 
+Sale.save=save
 class Payment(models.Model):
     CASH, ONLINE, OLD_REC, LATE = "cash", "online", "old_recovery", "late_charge"
     KIND = [(CASH, "Instalment - cash"), (ONLINE, "Instalment - online/bank"),
@@ -275,9 +305,9 @@ class Payment(models.Model):
         return self.profit_portion * self.commission_rate
 
 class Expense(models.Model):
-    SALARY, RENT, MAINT, UTIL, OTHER = "salary", "rent", "maintenance", "utilities", "other"
+    SALARY, RENT, MAINT, OTHER = "salary", "rent", "maintenance", "other"
     KIND = [(SALARY, "Salary"), (RENT, "Shop rent"),
-            (MAINT, "Maintenance"), (UTIL, "Utilities"), (OTHER, "Other expense")]
+            (MAINT, "Maintenance"), (OTHER, "Other expense")]
     date = models.DateField(default=timezone.localdate)
     kind = models.CharField(max_length=20, choices=KIND, default=OTHER)
     title = models.CharField(max_length=200)

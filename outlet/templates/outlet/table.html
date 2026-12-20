@@ -1,19 +1,4 @@
-{% extends "outlet/base.html" %}{% block content %}
-<header class="head"><h1>{{ title }}</h1><p class="head__sub">{{ page.paginator.count }} entries</p>
-<div class="head__act">{% if export %}<a class="btn btn--quiet" href="?{% if keep %}{{ keep }}&amp;{% endif %}export=1">Excel (CSV)</a>{% endif %}{% if action %}<a class="btn" href="{% url action.0 %}">{{ action.1 }}</a>{% endif %}</div></header>
-{% if facts %}<dl class="facts">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
-<form method="get" class="filters" role="search">
-  <div class="field field--wide"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="{{ search }}"></div>
-  {% if types %}<div class="field"><label for="type">Type</label><select id="type" name="type" data-auto><option value="">Sab</option>{% for t in types %}<option{% if t == type %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>{% endif %}
-  {% if dates %}<div class="field"><label for="from">Is date se</label><input type="date" id="from" name="from" value="{{ start|date:'Y-m-d' }}"></div>
-  <div class="field"><label for="to">Is date tak</label><input type="date" id="to" name="to" value="{{ end|date:'Y-m-d' }}"></div>{% endif %}
-  <button class="btn btn--quiet" type="submit">Search karein</button>
-</form>
-{% if rows %}<div class="scroll" tabindex="0" role="region" aria-label="{{ title }}"><table class="stack">
-<thead><tr>{% for h in head %}<th scope="col"{% if h in num %} class="num"{% endif %}>{{ h }}</th>{% endfor %}<th scope="col"><span class="visually-hidden">Kaam</span></th></tr></thead>
-<tbody>{% for row in rows %}<tr>{% for label, cell in row.cells %}{% if forloop.first %}<th scope="row">{{ cell }}</th>{% else %}<td data-label="{{ label }}"{% if label in num %} class="num"{% endif %}>{% if label == 'Date' and cell != '—' %}{{ cell|date:"j M Y" }}{% else %}{{ cell }}{% endif %}</td>{% endif %}{% endfor %}
-<td class="acts">{% if row.kind %}<a href="{% url 'record_edit' row.kind row.pk %}">Edit<span class="visually-hidden"> {{ row.cells.0.1 }}</span></a>{% if user.is_staff and row.kind != 'sale' %}<a href="{% url 'record_delete' row.kind row.pk %}">Delete<span class="visually-hidden"> {{ row.cells.0.1 }}</span></a>{% endif %}{% elif row.pay %}<a href="{% url 'purchase_pay' row.pay %}">Payment dein<span class="visually-hidden"> {{ row.cells.0.1 }}</span></a>{% endif %}</td></tr>{% endfor %}</tbody>
-</table></div>{% include "outlet/_pager.html" %}
-{% elif q or type or start or end %}<p class="empty">Is search par kuch nahi mila. <a href="{{ request.path }}">Sab dekhein</a></p>
-{% else %}<p class="empty">Abhi koi record nahi.{% if action %} <a href="{% url action.0 %}">{{ action.1 }}</a>{% endif %}</p>{% endif %}
-{% endblock %}
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+<div class="wrap"><table><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr>
+{% for row in rows %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>
+{% empty %}<tr><td>Abhi koi record nahi.</td></tr>{% endfor %}</table></div>{% endblock %}

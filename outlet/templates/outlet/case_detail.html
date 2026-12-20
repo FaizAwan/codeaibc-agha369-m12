@@ -1,11 +1,6 @@
-{% extends "outlet/base.html" %}{% block title %}{{ sale.display_name }}{% endblock %}{% block content %}
-<p class="crumb"><a href="{% url 'sales' %}">Register par wapas</a></p>
-<header class="head"><h1>{{ sale.display_name }}</h1><p class="head__sub">{{ sale.get_sale_type_display }}{% if sale.display_item %}: {{ sale.display_item }}{% endif %}</p>
-<div class="head__act">{% if user.is_staff %}<a class="btn btn--quiet" href="{% url 'record_delete' 'sale' sale.pk %}">Delete</a>{% endif %}<a class="btn btn--quiet" href="{% url 'sale_edit' sale.pk %}">Case edit karein</a>{% if not is_cash %}<a class="btn" href="{% url 'add_payment' %}?sale={{ sale.pk }}">Collection lein</a>{% endif %}</div></header>
-{% if not is_cash %}<dl class="facts">{% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
-<div class="split">
-<section><div class="sec"><h2>Poori tafseel</h2></div><dl class="lines">{% for label, value in rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl></section>
-<section><div class="sec"><h2>Is case ki collections</h2></div>
-{% if payments %}<dl class="lines">{% for p in payments %}<div><dt><a href="{% url 'record_edit' 'payment' p.pk %}">{{ p.date|date:"j M Y" }}</a> <span>{{ p.get_kind_display }}</span></dt><dd>Rs {{ p.amount|floatformat:"0g" }}</dd></div>{% endfor %}</dl>
-{% else %}<p class="empty">Abhi koi collection nahi.</p>{% endif %}</section>
-</div>{% endblock %}
+{% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
+<p><a href="{% url 'sale_edit' sale.pk %}">Case Edit karein (details bharein ya blank karein)</a>
+ | <a href="{% url 'sales' %}">Register par wapas</a></p>
+<div class="wrap"><table>
+{% for label, value in rows %}<tr><td>{{ label }}</td><td><b>{{ value }}</b></td></tr>{% endfor %}
+</table></div>{% endblock %}
