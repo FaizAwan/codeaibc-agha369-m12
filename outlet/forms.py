@@ -4,7 +4,7 @@ from .models import Sale, Payment, Expense, Product, StockMovement, Customer, Se
 class SaleForm(forms.ModelForm):
     class Meta:
         model = Sale
-        fields = ["sale_type", "payment_method", "credit_name", "credit_care_of", "credit_handed_to", "customer_name", "address", "contact_number", "id_card_number", "item_description", "no_of_items", "quantity", "item_model", "date", "cost_price", "total_price", "down_payment", "instalments_total", "instalment_amount", "surcharge", "remarks", "customer", "product"]
+        fields = ["sale_type", "customer_name", "address", "contact_number", "id_card_number", "item_description", "no_of_items", "item_model", "date", "cost_price", "total_price", "down_payment", "instalments_total", "instalment_amount", "surcharge", "remarks", "customer", "product", "payment_method", "credit_name", "credit_care_of", "credit_handed_to"]
         labels = {"sale_type": "Sale type (Cash / Instalment / Credit)", "payment_method": "Raqam kis mein aayi? Cash / Online-bank", "credit_name": "Credit: kis ke naam par hai", "credit_care_of": "Credit: kis ke care-of (c/o) gayi", "credit_handed_to": "Credit: handover kis ko hui", "customer_name": "Name", "address": "Address", "contact_number": "Contact Number", "id_card_number": "ID Card Number", "item_description": "Purchased Item Description", "no_of_items": "No. of Items", "quantity": "Quantity (stock se kitni gayi)", "item_model": "Model", "date": "Date of Purchase", "cost_price": "Item cost", "total_price": "Item price (Rs.)", "down_payment": "Advance / down payment", "instalments_total": "Total instalments", "instalment_amount": "Item Instalment Amount", "surcharge": "Surcharge", "remarks": "Remarks", "customer": "Existing customer (optional)", "product": "Existing product (optional, stock se kam hoga)"}
         widgets = {"date": forms.DateInput(attrs={"type": "date"}), "remarks": forms.Textarea(attrs={"rows": 2})}
         help_texts = {"sale_type": "Cash select karein to instalment options band ho jayenge. Credit par naam/care-of/handover likhein.", "payment_method": "Cash sale ya advance/down payment cash mein aaya ya online/bank mein, select karein.", "down_payment": "Cash sale par blank/0 rakhein (poori rakam payment method mein count hoti hai).", "instalments_total": "Profit hamesha 12 par divide hota hai.", "instalment_amount": "Blank rakhein to auto: (price - advance) / total instalments."}
@@ -13,7 +13,7 @@ class SaleForm(forms.ModelForm):
         for field in self.fields.values():
             field.required = False
         self.fields["payment_method"].initial = "cash"
-        self.fields["quantity"].initial = 1
+        self.fields["no_of_items"].initial = 1
     def clean_sale_type(self):
         return self.cleaned_data.get("sale_type") or Sale.INSTALMENT
     def clean(self):

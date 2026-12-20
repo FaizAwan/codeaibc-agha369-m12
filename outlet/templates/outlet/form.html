@@ -10,9 +10,10 @@ function apply(){
 var v=type.value;
 var instalment=['id_down_payment','id_instalments_total','id_instalment_amount','id_surcharge'];
 var credit=['id_credit_name','id_credit_care_of','id_credit_handed_to'];
-if(v==='cash'){set(instalment,false,false);set(credit,false,false);}
-else if(v==='credit'){set(['id_down_payment'],true,true);set(['id_instalments_total','id_instalment_amount','id_surcharge'],false,false);set(credit,true,true);}
-else{set(instalment,true,true);set(credit,false,false);}
+if(v==='cash'){set(instalment,false,true);set(credit,false,true);}
+else if(v==='credit'){set(['id_down_payment'],false,true);set(['id_instalments_total','id_instalment_amount','id_surcharge'],false,true);set(credit,true,true);}
+else{set(instalment,true,true);set(credit,false,true);}
+  
 var pm=document.getElementById('id_payment_method');if(pm)pm.disabled=false;
 }
 type.addEventListener('change',apply);apply();
