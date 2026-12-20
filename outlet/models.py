@@ -243,6 +243,7 @@ class Sale(models.Model):
             rs(self.surcharge_remaining),                       # 16 Surcharge (remaining)
             rs(self.total_outstanding),                         # 17 Total Outstanding
             txt(self.display_remarks),                          # 18 Remarks
+          txt(self.sale_type),txt(self.payment_method),txt(self.credit_name),txt(self.credit_care_of),txt(self.credit_handed_to),
         ]
 
 
@@ -251,7 +252,7 @@ REGISTER_HEADS = ["Name / Address", "Contact Number", "ID Card Number",
                   "Date of Purchase", "Item cost", "Item price (Rs.)", "Profit",
                   "Item Instalment Amount", "Total Instalments Paid",
                   "Total Amount Paid", "Balance Instalments", "Balance Amount",
-                  "Surcharge", "Total Outstanding", "Remarks"]
+                  "Surcharge", "Total Outstanding", "Remarks",'Sale type','Payment','Credit naam','Credit care-of','Credit handover']
 def save(self,*args,**kwargs):
   old=None
   if self.pk:
