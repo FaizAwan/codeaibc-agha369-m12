@@ -1,5 +1,5 @@
 {% extends "outlet/base.html" %}{% block content %}<h2>{{ title }}</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save karein</button></form>
+<form method="post" referrerpolicy="same-origin">{% csrf_token %}{{ form.as_p }}<button type="submit">Save karein</button></form>
 <script>
 (function(){
 var type=document.getElementById('id_sale_type');
