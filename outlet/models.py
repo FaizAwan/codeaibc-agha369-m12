@@ -266,7 +266,7 @@ def save(self,*args,**kwargs):
     self.payment_method='cash'
   qty=int(getattr(self,'no_of_items',0) or getattr(self,'quantity',0) or 1)
   self.quantity=qty
-  super().save(*args,**kwargs)
+  models.Model.save(self,*args,**kwargs)
   if self.product_id and not self.stock_deducted:
     StockMovement.objects.create(product=self.product,date=self.date,qty_change=-qty,note='Sale #'+str(self.pk)+' '+str(self.sale_type))
     Sale.objects.filter(pk=self.pk).update(stock_deducted=True);self.stock_deducted=True
